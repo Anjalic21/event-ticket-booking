@@ -2,8 +2,8 @@ import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/admin.middleware.js";
-import { createEventSchema, searchEventSchema } from "./event.schema.js";
-import { createEvent, listUpcomingEvents, searchEvents, updateEvent, deleteEvent } from "./event.service.js";
+import { createEventSchema, searchEventSchema, bookEventSchema } from "./event.schema.js";
+import { createEvent, listUpcomingEvents, searchEvents, updateEvent, deleteEvent, bookEvent, BookingError } from "./event.service.js";
 
 export const eventRouter = Router();
 
@@ -201,6 +201,51 @@ eventRouter.delete(
 
       res.status(500).json({
         message: "Unable to delete event",
+      });
+    }
+  }
+);
+
+eventRouter.post(
+  "/:id/book",
+  authenticate,
+  async (req, res) => {
+    const result = bookEventSchema.safeParse(
+      req.body
+    );
+
+    if (!result.success) {
+      res.status(400).json({
+        message: "Invalid booking details",
+        errors: result.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+
+    try {
+      const booking = await bookEvent(
+        req.params.id,
+        res.locals.user.id,
+        result.data.ticketCount
+      );
+
+      res.status(201).json({
+        message: "Tickets booked successfully",
+        booking,
+      });
+    } catch (error) {
+      if (error instanceof BookingError) {
+        res.status(error.statusCode).json({
+          message: error.message,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        message: "Unable to book tickets",
       });
     }
   }

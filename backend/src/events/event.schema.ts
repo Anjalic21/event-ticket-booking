@@ -71,3 +71,14 @@ export const searchEventSchema = z.strictObject({
 export type SearchEventInput = z.infer<
   typeof searchEventSchema
 >;
+
+export const bookEventSchema = z.strictObject({
+  ticketCount: z.number()
+    .int()
+    .min(1)
+    .max(2147483647),
+});
+
+export type BookEventInput = z.infer<
+  typeof bookEventSchema
+>;

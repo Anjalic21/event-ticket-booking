@@ -116,3 +116,106 @@ export async function deleteEvent(id: string) {
     },
   });
 }
+
+export class BookingError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+    this.name = "BookingError";
+  }
+}
+
+export async function bookEvent(
+  eventId: string,
+  userId: string,
+  ticketCount: number
+) {
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.event.updateMany({
+      where: {
+        id: eventId,
+        dateTime: {
+          gt: new Date(),
+        },
+        availableSeats: {
+          gte: ticketCount,
+        },
+      },
+      data: {
+        availableSeats: {
+          decrement: ticketCount,
+        },
+      },
+    });
+
+    if (updated.count === 0) {
+      const event = await tx.event.findUnique({
+        where: {
+          id: eventId,
+        },
+      });
+
+      if (!event) {
+        throw new BookingError(
+          404,
+          "Event not found"
+        );
+      }
+
+      if (event.dateTime <= new Date()) {
+        throw new BookingError(
+          409,
+          "Cannot book an event that has already started"
+        );
+      }
+
+      throw new BookingError(
+        409,
+        "Insufficient available seats"
+      );
+    }
+
+    const event = await tx.event.findUniqueOrThrow({
+      where: {
+        id: eventId,
+      },
+    });
+
+    if (event.dateTime <= new Date()) {
+      throw new BookingError(
+        409,
+        "Cannot book an event that has already started"
+      );
+    }
+
+    const totalPrice = event.ticketPrice.mul(
+      ticketCount
+    );
+
+    if (
+      totalPrice.gt(
+        new Prisma.Decimal("9999999999.99")
+      )
+    ) {
+      throw new BookingError(
+        400,
+        "Booking total exceeds the supported price limit"
+      );
+    }
+
+    return tx.booking.create({
+      data: {
+        userId,
+        eventId,
+        ticketCount,
+        totalPrice,
+        status: "CONFIRMED",
+      },
+    });
+  }, {
+    isolationLevel:
+      Prisma.TransactionIsolationLevel.ReadCommitted,
+  });
+}
