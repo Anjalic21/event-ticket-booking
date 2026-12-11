@@ -108,3 +108,11 @@ export async function updateEvent(
     },
   });
 }
+
+export async function deleteEvent(id: string) {
+  return prisma.event.delete({
+    where: {
+      id,
+    },
+  });
+}
