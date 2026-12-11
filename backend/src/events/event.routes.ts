@@ -1,0 +1,51 @@
+import { Router } from "express";
+import { Prisma } from "@prisma/client";
+import { authenticate } from "../middleware/auth.middleware.js";
+import { requireAdmin } from "../middleware/admin.middleware.js";
+import { createEventSchema } from "./event.schema.js";
+import { createEvent } from "./event.service.js";
+
+export const eventRouter = Router();
+
+eventRouter.post(
+  "/",
+  authenticate,
+  requireAdmin,
+  async (req, res) => {
+    const result = createEventSchema.safeParse(req.body);
+
+    if (!result.success) {
+      res.status(400).json({
+        message: "Invalid event details",
+        errors: result.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+
+    try {
+      const event = await createEvent(result.data);
+
+      res.status(201).json({
+        message: "Event created successfully",
+        event,
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        res.status(409).json({
+          message: "Event code already exists",
+        });
+        return;
+      }
+
+      res.status(500).json({
+        message: "Unable to create event",
+      });
+    }
+  }
+);

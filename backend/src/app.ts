@@ -1,3 +1,4 @@
+import { eventRouter } from "./events/event.routes.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -17,3 +18,5 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRouter);
+
+app.use("/api/events", eventRouter);
