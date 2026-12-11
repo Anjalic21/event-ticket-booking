@@ -15,3 +15,17 @@ export async function createEvent(input: CreateEventInput) {
     },
   });
 }
+
+export async function listUpcomingEvents() {
+  return prisma.event.findMany({
+    where: {
+      dateTime: {
+        gt: new Date(),
+      },
+    },
+    orderBy: [
+      { dateTime: "asc" },
+      { id: "asc" },
+    ],
+  });
+}

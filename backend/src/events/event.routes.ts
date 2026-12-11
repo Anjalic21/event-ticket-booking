@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/admin.middleware.js";
 import { createEventSchema } from "./event.schema.js";
-import { createEvent } from "./event.service.js";
+import { createEvent, listUpcomingEvents } from "./event.service.js";
 
 export const eventRouter = Router();
 
@@ -45,6 +45,24 @@ eventRouter.post(
 
       res.status(500).json({
         message: "Unable to create event",
+      });
+    }
+  }
+);
+
+eventRouter.get(
+  "/",
+  authenticate,
+  async (_req, res) => {
+    try {
+      const events = await listUpcomingEvents();
+
+      res.status(200).json({
+        events,
+      });
+    } catch {
+      res.status(500).json({
+        message: "Unable to retrieve events",
       });
     }
   }
