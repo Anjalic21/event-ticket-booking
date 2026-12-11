@@ -89,23 +89,75 @@ export async function searchEvents(
   });
 }
 
+export class EventUpdateError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+    this.name = "EventUpdateError";
+  }
+}
+
+async function lockEvent(
+  tx: Prisma.TransactionClient,
+  eventId: string
+) {
+  const rows = await tx.$queryRaw<
+    { id: string; availableSeats: number }[]
+  >`
+    SELECT "id", "availableSeats"
+    FROM "Event"
+    WHERE "id" = ${eventId}
+    FOR UPDATE
+  `;
+
+  return rows[0] ?? null;
+}
+
 export async function updateEvent(
   id: string,
   input: CreateEventInput
 ) {
-  return prisma.event.update({
-    where: {
-      id,
-    },
-    data: {
-      eventCode: input.eventCode,
-      name: input.name,
-      venue: input.venue,
-      category: input.category,
-      dateTime: new Date(input.dateTime),
-      ticketPrice: new Prisma.Decimal(input.ticketPrice),
-      availableSeats: input.availableSeats,
-    },
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, id);
+
+    if (!event) {
+      throw new EventUpdateError(
+        404,
+        "Event not found"
+      );
+    }
+
+    if (input.availableSeats !== event.availableSeats) {
+      const booking = await tx.booking.findFirst({
+        where: { eventId: id },
+        select: { id: true },
+      });
+
+      if (booking) {
+        throw new EventUpdateError(
+          409,
+          "Cannot directly change inventory after bookings exist. Use the add-seats endpoint to increase inventory."
+        );
+      }
+    }
+
+    return tx.event.update({
+      where: { id },
+      data: {
+        eventCode: input.eventCode,
+        name: input.name,
+        venue: input.venue,
+        category: input.category,
+        dateTime: new Date(input.dateTime),
+        ticketPrice: new Prisma.Decimal(input.ticketPrice),
+        availableSeats: input.availableSeats,
+      },
+    });
+  }, {
+    isolationLevel:
+      Prisma.TransactionIsolationLevel.ReadCommitted,
   });
 }
 
@@ -237,43 +289,44 @@ export async function addSeats(
   const MAX_SEATS = 2147483647;
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.event.updateMany({
+    const event = await lockEvent(tx, eventId);
+
+    if (!event) {
+      throw new SeatAdditionError(
+        404,
+        "Event not found"
+      );
+    }
+
+    const confirmedBookings = await tx.booking.aggregate({
       where: {
-        id: eventId,
-        availableSeats: {
-          lte: MAX_SEATS - seatCount,
-        },
+        eventId,
+        status: "CONFIRMED",
       },
-      data: {
-        availableSeats: {
-          increment: seatCount,
-        },
+      _sum: {
+        ticketCount: true,
       },
     });
 
-    if (updated.count === 0) {
-      const event = await tx.event.findUnique({
-        where: {
-          id: eventId,
-        },
-      });
+    const confirmedTickets =
+      confirmedBookings._sum.ticketCount ?? 0;
 
-      if (!event) {
-        throw new SeatAdditionError(
-          404,
-          "Event not found"
-        );
-      }
+    const totalCapacity =
+      event.availableSeats + confirmedTickets;
 
+    if (totalCapacity + seatCount > MAX_SEATS) {
       throw new SeatAdditionError(
         409,
         "Adding seats would exceed the supported inventory limit"
       );
     }
 
-    return tx.event.findUniqueOrThrow({
-      where: {
-        id: eventId,
+    return tx.event.update({
+      where: { id: eventId },
+      data: {
+        availableSeats: {
+          increment: seatCount,
+        },
       },
     });
   }, {

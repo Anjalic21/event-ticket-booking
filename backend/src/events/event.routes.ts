@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/admin.middleware.js";
 import { createEventSchema, searchEventSchema, bookEventSchema, addSeatsSchema } from "./event.schema.js";
-import { createEvent, listUpcomingEvents, searchEvents, updateEvent, deleteEvent, bookEvent, BookingError, addSeats, SeatAdditionError } from "./event.service.js";
+import { createEvent, listUpcomingEvents, searchEvents, updateEvent, deleteEvent, bookEvent, BookingError, addSeats, SeatAdditionError, EventUpdateError } from "./event.service.js";
 
 export const eventRouter = Router();
 
@@ -132,6 +132,13 @@ eventRouter.put(
         event,
       });
     } catch (error) {
+      if (error instanceof EventUpdateError) {
+        res.status(error.statusCode).json({
+          message: error.message,
+        });
+        return;
+      }
+
       if (
         error instanceof Prisma.PrismaClientKnownRequestError
       ) {
