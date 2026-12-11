@@ -2,8 +2,8 @@ import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/admin.middleware.js";
-import { createEventSchema } from "./event.schema.js";
-import { createEvent, listUpcomingEvents } from "./event.service.js";
+import { createEventSchema, searchEventSchema } from "./event.schema.js";
+import { createEvent, listUpcomingEvents, searchEvents } from "./event.service.js";
 
 export const eventRouter = Router();
 
@@ -63,6 +63,39 @@ eventRouter.get(
     } catch {
       res.status(500).json({
         message: "Unable to retrieve events",
+      });
+    }
+  }
+);
+
+eventRouter.get(
+  "/search",
+  authenticate,
+  async (req, res) => {
+    const result = searchEventSchema.safeParse(
+      req.query
+    );
+
+    if (!result.success) {
+      res.status(400).json({
+        message: "Invalid event search filters",
+        errors: result.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+
+    try {
+      const events = await searchEvents(result.data);
+
+      res.status(200).json({
+        events,
+      });
+    } catch {
+      res.status(500).json({
+        message: "Unable to search events",
       });
     }
   }

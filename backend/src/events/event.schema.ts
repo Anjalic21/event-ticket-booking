@@ -29,3 +29,45 @@ export const createEventSchema = z.strictObject({
 export type CreateEventInput = z.infer<
   typeof createEventSchema
 >;
+
+const searchPriceSchema = z.string()
+  .trim()
+  .regex(/^\d+(\.\d{1,2})?$/)
+  .transform(Number)
+  .pipe(z.number().min(0).max(9999999999.99));
+
+const searchDateSchema = z.string()
+  .datetime({ offset: true })
+  .transform((value) => new Date(value));
+
+export const searchEventSchema = z.strictObject({
+  name: z.string().trim().min(1).max(200).optional(),
+  venue: z.string().trim().min(1).max(200).optional(),
+  category: z.string().trim().min(1).max(100).optional(),
+  startDate: searchDateSchema.optional(),
+  endDate: searchDateSchema.optional(),
+  minPrice: searchPriceSchema.optional(),
+  maxPrice: searchPriceSchema.optional(),
+}).refine(
+  (filters) =>
+    filters.minPrice === undefined ||
+    filters.maxPrice === undefined ||
+    filters.minPrice <= filters.maxPrice,
+  {
+    message: "Minimum price cannot exceed maximum price",
+    path: ["maxPrice"],
+  }
+).refine(
+  (filters) =>
+    filters.startDate === undefined ||
+    filters.endDate === undefined ||
+    filters.startDate <= filters.endDate,
+  {
+    message: "Start date cannot be after end date",
+    path: ["endDate"],
+  }
+);
+
+export type SearchEventInput = z.infer<
+  typeof searchEventSchema
+>;
