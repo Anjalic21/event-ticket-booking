@@ -1,3 +1,4 @@
+import { authenticate } from "../middleware/auth.middleware.js";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import {
@@ -74,4 +75,10 @@ authRouter.post("/login", async (req, res) => {
       message: "Unable to log in",
     });
   }
+});
+
+authRouter.get("/me", authenticate, (_req, res) => {
+  res.status(200).json({
+    user: res.locals.user,
+  });
 });
