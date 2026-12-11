@@ -1,3 +1,4 @@
+import { requireAdmin } from "../src/middleware/admin.middleware.js";
 import {
   afterAll,
   beforeAll,
@@ -46,6 +47,7 @@ describe("Admin authorization middleware", () => {
     testApp.get(
       "/admin-only",
       authenticate,
+      requireAdmin,
       (_req, res) => {
         res.status(200).json({
           message: "Admin access granted",
