@@ -219,3 +219,65 @@ export async function bookEvent(
       Prisma.TransactionIsolationLevel.ReadCommitted,
   });
 }
+
+export class SeatAdditionError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+    this.name = "SeatAdditionError";
+  }
+}
+
+export async function addSeats(
+  eventId: string,
+  seatCount: number
+) {
+  const MAX_SEATS = 2147483647;
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.event.updateMany({
+      where: {
+        id: eventId,
+        availableSeats: {
+          lte: MAX_SEATS - seatCount,
+        },
+      },
+      data: {
+        availableSeats: {
+          increment: seatCount,
+        },
+      },
+    });
+
+    if (updated.count === 0) {
+      const event = await tx.event.findUnique({
+        where: {
+          id: eventId,
+        },
+      });
+
+      if (!event) {
+        throw new SeatAdditionError(
+          404,
+          "Event not found"
+        );
+      }
+
+      throw new SeatAdditionError(
+        409,
+        "Adding seats would exceed the supported inventory limit"
+      );
+    }
+
+    return tx.event.findUniqueOrThrow({
+      where: {
+        id: eventId,
+      },
+    });
+  }, {
+    isolationLevel:
+      Prisma.TransactionIsolationLevel.ReadCommitted,
+  });
+}

@@ -82,3 +82,14 @@ export const bookEventSchema = z.strictObject({
 export type BookEventInput = z.infer<
   typeof bookEventSchema
 >;
+
+export const addSeatsSchema = z.strictObject({
+  seatCount: z.number()
+    .int()
+    .min(1)
+    .max(2147483647),
+});
+
+export type AddSeatsInput = z.infer<
+  typeof addSeatsSchema
+>;

@@ -2,8 +2,8 @@ import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { authenticate } from "../middleware/auth.middleware.js";
 import { requireAdmin } from "../middleware/admin.middleware.js";
-import { createEventSchema, searchEventSchema, bookEventSchema } from "./event.schema.js";
-import { createEvent, listUpcomingEvents, searchEvents, updateEvent, deleteEvent, bookEvent, BookingError } from "./event.service.js";
+import { createEventSchema, searchEventSchema, bookEventSchema, addSeatsSchema } from "./event.schema.js";
+import { createEvent, listUpcomingEvents, searchEvents, updateEvent, deleteEvent, bookEvent, BookingError, addSeats, SeatAdditionError } from "./event.service.js";
 
 export const eventRouter = Router();
 
@@ -246,6 +246,51 @@ eventRouter.post(
 
       res.status(500).json({
         message: "Unable to book tickets",
+      });
+    }
+  }
+);
+
+eventRouter.post(
+  "/:id/add-seats",
+  authenticate,
+  requireAdmin,
+  async (req, res) => {
+    const result = addSeatsSchema.safeParse(
+      req.body
+    );
+
+    if (!result.success) {
+      res.status(400).json({
+        message: "Invalid seat addition details",
+        errors: result.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+
+    try {
+      const event = await addSeats(
+        req.params.id,
+        result.data.seatCount
+      );
+
+      res.status(200).json({
+        message: "Seats added successfully",
+        event,
+      });
+    } catch (error) {
+      if (error instanceof SeatAdditionError) {
+        res.status(error.statusCode).json({
+          message: error.message,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        message: "Unable to add seats",
       });
     }
   }
