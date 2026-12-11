@@ -1,8 +1,12 @@
+import "dotenv/config";
+import { validateConfig } from "./config/env.js";
 
-import { app } from './app.js';
+const config = validateConfig(process.env);
 
-const PORT = Number(process.env.PORT) || 3000;
+const { app } = await import("./app.js");
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+app.listen(config.port, () => {
+  console.log(
+    `Server running on http://localhost:${config.port}`
+  );
 });
