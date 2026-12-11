@@ -28,3 +28,15 @@ if (
 }
 
 process.env.DATABASE_URL = databaseUrl;
+
+const jwtSecret = result.parsed?.JWT_SECRET;
+
+if (
+  !jwtSecret ||
+  Buffer.byteLength(jwtSecret, "utf8") < 32 ||
+  jwtSecret.startsWith("REPLACE_WITH_")
+) {
+  throw new Error("Test JWT secret is missing or invalid");
+}
+
+process.env.JWT_SECRET = jwtSecret;

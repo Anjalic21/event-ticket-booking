@@ -38,3 +38,6 @@ Thumbs.db
 
 # Generated files
 *.tsbuildinfo
+
+# Allow test environment templates
+!.env.test.example
