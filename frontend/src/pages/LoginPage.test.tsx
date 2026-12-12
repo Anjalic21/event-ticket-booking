@@ -274,4 +274,61 @@ describe("LoginPage", () => {
       "Account created successfully. Please sign in."
     );
   });
+
+  it("displays a session-restoration loading state without showing the login form", () => {
+    setAuth({ isLoading: true, isAuthenticated: false });
+
+    renderLoginPage();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /checking session/i
+    );
+    expect(
+      screen.queryByLabelText(/email address/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/^password$/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /sign in/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows resubmitting the login form after a failed attempt", async () => {
+    const user = userEvent.setup();
+    const loginMock = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(401, "Invalid email or password"))
+      .mockResolvedValueOnce(undefined);
+    setAuth({ login: loginMock });
+
+    renderLoginPage();
+
+    await user.type(
+      screen.getByLabelText(/email address/i),
+      "user@example.com"
+    );
+    await user.type(
+      screen.getByLabelText(/^password$/i),
+      "WrongPassword"
+    );
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Invalid email or password"
+    );
+
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    await user.clear(passwordInput);
+    await user.type(passwordInput, "CorrectPassword123!");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(loginMock).toHaveBeenCalledTimes(2);
+    });
+
+    expect(
+      screen.getByRole("heading", { name: "Event dashboard" })
+    ).toBeInTheDocument();
+  });
 });

@@ -334,4 +334,23 @@ describe("RegisterPage", () => {
       screen.queryByRole("button", { name: /create account/i })
     ).not.toBeInTheDocument();
   });
+
+  it("displays a session-restoration loading state without showing the registration form", () => {
+    setAuth({ isLoading: true, isAuthenticated: false });
+
+    renderRegisterPage();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /checking session/i
+    );
+    expect(
+      screen.queryByLabelText(/full name/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/email address/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /create account/i })
+    ).not.toBeInTheDocument();
+  });
 });
