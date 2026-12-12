@@ -12,6 +12,7 @@ import { useAuth } from "../auth/useAuth";
 import { listUpcomingEvents, searchEvents } from "../events/events.api";
 import { ApiError } from "../api/client";
 import { EventFilters } from "./EventFilters";
+import BookingDialog from "../components/BookingDialog";
 import {
   buildFilters,
   validateFilters,
@@ -60,10 +61,11 @@ const EMPTY_FORM: FilterFormValues = {
 
 interface EventCardProps {
   event: Event;
+  onBook: (event: Event) => void;
 }
 
-function EventCard({ event }: EventCardProps) {
-  const soldOut = event.availableSeats === 0;
+function EventCard({ event, onBook }: EventCardProps) {
+  const soldOut = event.availableSeats <= 0;
   const started = isStarted(event.dateTime);
   const unavailable = soldOut || started;
   const price = formatPrice(event.ticketPrice);
@@ -139,22 +141,23 @@ function EventCard({ event }: EventCardProps) {
         </div>
       </div>
 
-      {/* Card footer — booking control (disabled placeholder until Milestone 4) */}
+      {/* Card footer — booking control */}
       <div className="border-t border-slate-100 p-4">
         <button
           type="button"
-          disabled
+          disabled={unavailable}
+          onClick={() => onBook(event)}
           aria-label={
             soldOut
               ? `Book tickets — ${event.name} (sold out)`
               : started
               ? `Book tickets — ${event.name} (event has started)`
-              : `Book tickets — ${event.name} (coming soon)`
+              : `Book tickets — ${event.name}`
           }
           className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${
             unavailable
               ? "cursor-not-allowed bg-slate-100 text-slate-400"
-              : "cursor-not-allowed bg-indigo-100 text-indigo-400"
+              : "bg-indigo-600 text-white hover:bg-indigo-700"
           }`}
         >
           <Ticket className="h-4 w-4" aria-hidden="true" />
@@ -216,6 +219,12 @@ interface EventsDashboardProps {
 function EventsDashboard({ token }: EventsDashboardProps) {
   // Race-safety counter — incremented before every new request and in cleanup
   const fetchIdRef = useRef(0);
+
+  const [selectedEvent, setSelectedEvent] =
+    useState<Event | null>(null);
+
+  const [bookingError, setBookingError] =
+    useState<string | null>(null);
 
   const [fetchStatus, setFetchStatus] = useState<FetchStatus>({
     status: "loading",
@@ -286,6 +295,31 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   // Handlers
   // -------------------------------------------------------------------------
 
+  function handleOpenBooking(event: Event): void {
+    const eventTime = new Date(event.dateTime).getTime();
+
+    if (
+      event.availableSeats <= 0 ||
+      !Number.isFinite(eventTime) ||
+      eventTime <= Date.now()
+    ) {
+      return;
+    }
+
+    setBookingError(null);
+    setSelectedEvent(event);
+  }
+
+  function handleCloseBooking(): void {
+    setSelectedEvent(null);
+    setBookingError(null);
+  }
+
+  function handleConfirmBooking(): void {
+    // API submission is implemented in Milestone 4.2.3B.
+    setBookingError("Booking submission is not connected yet.");
+  }
+
   function handleFieldChange(field: keyof FilterFormValues, value: string): void {
     setDraftFilters((prev) => ({ ...prev, [field]: value }));
     if (Object.keys(formErrors).length > 0) {
@@ -307,12 +341,14 @@ function EventsDashboard({ token }: EventsDashboardProps) {
         ? { type: "upcoming" }
         : { type: "search", filters };
 
+    handleCloseBooking();
     setSubmittedRequest(request);
     setFetchStatus({ status: "loading" });
     startRequest(request);
   }
 
   function handleClear(): void {
+    handleCloseBooking();
     setDraftFilters(EMPTY_FORM);
     setFormErrors({});
 
@@ -452,9 +488,24 @@ function EventsDashboard({ token }: EventsDashboardProps) {
       )}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {fetchStatus.events.map((event) => (
-          <EventCard key={event.id} event={event} />
+          <EventCard
+            key={event.id}
+            event={event}
+            onBook={handleOpenBooking}
+          />
         ))}
       </div>
+
+      {selectedEvent && (
+        <BookingDialog
+          key={selectedEvent.id}
+          event={selectedEvent}
+          isSubmitting={false}
+          error={bookingError}
+          onClose={handleCloseBooking}
+          onConfirm={handleConfirmBooking}
+        />
+      )}
     </section>
   );
 }
