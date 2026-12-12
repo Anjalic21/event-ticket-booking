@@ -321,7 +321,7 @@ describe("BookingDialog", () => {
 
       expect(
         screen.getByRole("button", {
-          name: /booking/i,
+          name: /^booking\.\.\.$/i,
         })
       ).toBeDisabled();
     });
