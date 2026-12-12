@@ -1,0 +1,494 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { EventsPage } from "./EventsPage";
+import { listUpcomingEvents } from "../events/events.api";
+import { useAuth } from "../auth/useAuth";
+import { ApiError } from "../api/client";
+import type { AuthContextValue } from "../auth/auth.context";
+import type { Event } from "../types/event";
+
+vi.mock("../events/events.api", () => ({
+  listUpcomingEvents: vi.fn(),
+}));
+
+vi.mock("../auth/useAuth", () => ({
+  useAuth: vi.fn(),
+}));
+
+const mockListUpcomingEvents = vi.mocked(listUpcomingEvents);
+const mockUseAuth = vi.mocked(useAuth);
+
+const TOKEN_A = "test-auth-token-a";
+const TOKEN_B = "test-auth-token-b";
+
+function setAuth(
+  token: string,
+  overrides: Partial<AuthContextValue> = {}
+) {
+  mockUseAuth.mockReturnValue({
+    user: {
+      id: "user-1",
+      name: "Alice Johnson",
+      email: "alice@example.com",
+      role: "USER",
+    },
+    token,
+    isAuthenticated: true,
+    isLoading: false,
+    sessionError: null,
+    sessionExpiredMessage: null,
+    login: vi.fn().mockResolvedValue(true),
+    logout: vi.fn(),
+    retrySession: vi.fn(),
+    ...overrides,
+  });
+}
+
+// Deterministic future dates — far enough ahead to never be "started"
+const FUTURE_DATE_1 = "2040-06-15T10:00:00.000Z";
+const FUTURE_DATE_2 = "2040-07-20T14:30:00.000Z";
+const FUTURE_DATE_3 = "2040-08-01T09:00:00.000Z";
+
+// A date in the past to test "already started" controls
+const PAST_DATE = "2020-01-01T10:00:00.000Z";
+
+const eventA: Event = {
+  id: "event-1",
+  eventCode: "MUSIC001",
+  name: "Summer Music Festival",
+  venue: "City Arena",
+  category: "Music",
+  dateTime: FUTURE_DATE_1,
+  ticketPrice: "499.99",
+  availableSeats: 120,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const eventB: Event = {
+  id: "event-2",
+  eventCode: "TECH002",
+  name: "Developer Conference",
+  venue: "Tech Hub",
+  category: "Technology",
+  dateTime: FUTURE_DATE_2,
+  ticketPrice: "1200.00",
+  availableSeats: 50,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const soldOutEvent: Event = {
+  id: "event-3",
+  eventCode: "SPORT003",
+  name: "Championship Finals",
+  venue: "Grand Stadium",
+  category: "Sports",
+  dateTime: FUTURE_DATE_3,
+  ticketPrice: "75.00",
+  availableSeats: 0,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const pastEvent: Event = {
+  id: "event-4",
+  eventCode: "ART004",
+  name: "Art Exhibition",
+  venue: "City Gallery",
+  category: "Art",
+  dateTime: PAST_DATE,
+  ticketPrice: "25.00",
+  availableSeats: 10,
+  createdAt: "2019-01-01T00:00:00.000Z",
+  updatedAt: "2019-01-01T00:00:00.000Z",
+};
+
+function renderEventsPage() {
+  return render(<EventsPage />);
+}
+
+describe("EventsPage", () => {
+  beforeEach(() => {
+    setAuth(TOKEN_A);
+  });
+
+  // 1. Fetch upcoming events with the authenticated user's token
+  it("fetches upcoming events using the authenticated token", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
+
+    renderEventsPage();
+
+    await waitFor(() => {
+      expect(mockListUpcomingEvents).toHaveBeenCalledWith(TOKEN_A);
+    });
+  });
+
+  // 2. Display an accessible loading indicator while the request is pending
+  it("displays an accessible loading indicator while the request is pending", () => {
+    mockListUpcomingEvents.mockReturnValue(new Promise(() => {}));
+
+    renderEventsPage();
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/loading/i);
+  });
+
+  // 3. Render event names
+  it("renders event names", async () => {
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventA, eventB],
+    });
+
+    renderEventsPage();
+
+    expect(
+      await screen.findByText("Summer Music Festival")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Developer Conference")).toBeInTheDocument();
+  });
+
+  // 4. Render event codes, categories and venues
+  it("renders event codes, categories and venues", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    expect(screen.getByText("MUSIC001")).toBeInTheDocument();
+    expect(screen.getByText("Music")).toBeInTheDocument();
+    expect(screen.getByText("City Arena")).toBeInTheDocument();
+  });
+
+  // 5. Render event dates and times in a readable format
+  it("renders event dates and times in a human-readable format", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    // FUTURE_DATE_1 = "2040-06-15T10:00:00.000Z"
+    // The raw ISO string must not be rendered verbatim
+    expect(screen.queryByText(FUTURE_DATE_1)).not.toBeInTheDocument();
+    // A human-readable representation must include the year
+    expect(screen.getByText(/2040/)).toBeInTheDocument();
+  });
+
+  // 6. Render ticket prices accurately with two decimal places
+  //
+  // Prisma serialises Decimal values as strings. The backend schema uses
+  // Decimal(12,2) but JSON serialisation does not guarantee trailing zeros
+  // (e.g. "499" instead of "499.00"). The component must normalise all
+  // price strings to exactly two decimal places before rendering.
+  it("renders a whole-number price string with two decimal places", async () => {
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [{ ...eventA, ticketPrice: "499" }],
+    });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    expect(screen.getByText(/499\.00/)).toBeInTheDocument();
+  });
+
+  it("renders a one-decimal price string with two decimal places", async () => {
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [{ ...eventA, ticketPrice: "499.9" }],
+    });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    expect(screen.getByText(/499\.90/)).toBeInTheDocument();
+  });
+
+  it("renders a two-decimal price string unchanged", async () => {
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [{ ...eventA, ticketPrice: "499.99" }],
+    });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    expect(screen.getByText(/499\.99/)).toBeInTheDocument();
+  });
+
+  it("renders a zero price as 0.00 or labels the event as free", async () => {
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [{ ...eventA, ticketPrice: "0", name: "Free Workshop" }],
+    });
+
+    renderEventsPage();
+
+    await screen.findByText("Free Workshop");
+
+    // Either "0.00" is displayed or the event is explicitly labelled free
+    const hasPriceText = screen.queryByText(/0\.00/) !== null;
+    const hasFreeLabel = screen.queryByText(/free/i) !== null;
+    expect(hasPriceText || hasFreeLabel).toBe(true);
+  });
+
+  // 7. Render available seat counts
+  it("renders available seat counts", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    expect(screen.getByText(/120/)).toBeInTheDocument();
+  });
+
+  // 8. Display multiple events in the order returned by the API
+  it("displays multiple events in the order returned by the API", async () => {
+    // The backend guarantees chronological ordering; the frontend must
+    // preserve it without re-sorting.
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventA, eventB],
+    });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    const cards = screen.getAllByRole("article");
+    expect(cards.length).toBeGreaterThanOrEqual(2);
+
+    // eventA (June 2040) must appear before eventB (July 2040)
+    expect(cards[0]).toHaveTextContent("Summer Music Festival");
+    expect(cards[1]).toHaveTextContent("Developer Conference");
+  });
+
+  // 9. Display a meaningful empty state when no upcoming events exist
+  it("displays a meaningful empty state when no upcoming events exist", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [] });
+
+    renderEventsPage();
+
+    expect(
+      await screen.findByText(/no upcoming events/i)
+    ).toBeInTheDocument();
+  });
+
+  // 10. Display an accessible error message when fetching fails
+  it("displays an accessible error message when fetching fails", async () => {
+    mockListUpcomingEvents.mockRejectedValue(
+      new ApiError(500, "Unable to retrieve events")
+    );
+
+    renderEventsPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/unable to retrieve events/i);
+  });
+
+  // 11. Provide a Retry button
+  it("provides a Retry button when fetching fails", async () => {
+    mockListUpcomingEvents.mockRejectedValue(
+      new ApiError(500, "Unable to retrieve events")
+    );
+
+    renderEventsPage();
+
+    await screen.findByRole("alert");
+
+    expect(
+      screen.getByRole("button", { name: /retry/i })
+    ).toBeInTheDocument();
+  });
+
+  // 12. Successfully reload events after clicking Retry
+  it("reloads events after clicking Retry", async () => {
+    const user = userEvent.setup();
+
+    mockListUpcomingEvents
+      .mockRejectedValueOnce(new ApiError(500, "Unable to retrieve events"))
+      .mockResolvedValueOnce({ events: [eventA] });
+
+    renderEventsPage();
+
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+
+    expect(
+      await screen.findByText("Summer Music Festival")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  // 13. Display sold-out status for events with zero seats
+  it("displays sold-out status for events with zero available seats", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [soldOutEvent] });
+
+    renderEventsPage();
+
+    await screen.findByText("Championship Finals");
+
+    expect(screen.getByText(/sold.?out/i)).toBeInTheDocument();
+  });
+
+  // 14. Disable booking controls for sold-out events
+  it("disables the booking control for sold-out events", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [soldOutEvent] });
+
+    renderEventsPage();
+
+    await screen.findByText("Championship Finals");
+
+    expect(
+      screen.getByRole("button", { name: /book/i })
+    ).toBeDisabled();
+  });
+
+  // 15. Disable booking controls for events that have already started
+  it("disables the booking control for events that have already started", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [pastEvent] });
+
+    renderEventsPage();
+
+    await screen.findByText("Art Exhibition");
+
+    expect(
+      screen.getByRole("button", { name: /book/i })
+    ).toBeDisabled();
+  });
+
+  // 16. Booking controls for available future events must be disabled
+  // placeholders until Milestone 4 implements real booking functionality.
+  // An enabled button that performs no action would be misleading.
+  it("renders the booking control as a disabled placeholder for available future events", async () => {
+    mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
+
+    renderEventsPage();
+
+    await screen.findByText("Summer Music Festival");
+
+    expect(
+      screen.getByRole("button", { name: /book/i })
+    ).toBeDisabled();
+  });
+
+  // 17. Correctly display zero-price events
+  it("correctly displays zero-price (free) events", async () => {
+    const freeEvent: Event = {
+      id: "event-5",
+      eventCode: "FREE005",
+      name: "Community Meetup",
+      venue: "Town Hall",
+      category: "Community",
+      dateTime: FUTURE_DATE_1,
+      ticketPrice: "0.00",
+      availableSeats: 200,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    mockListUpcomingEvents.mockResolvedValue({ events: [freeEvent] });
+
+    renderEventsPage();
+
+    await screen.findByText("Community Meetup");
+
+    const hasPriceText = screen.queryByText(/0\.00/) !== null;
+    const hasFreeLabel = screen.queryByText(/free/i) !== null;
+    expect(hasPriceText || hasFreeLabel).toBe(true);
+  });
+
+  // 18. Prevent stale responses from replacing newer event data when
+  // requests overlap within the same mounted component instance.
+  //
+  // Scenario: token changes while a first fetch is still in flight.
+  // The component re-fetches with the new token. The second fetch
+  // completes first. When the first (stale) fetch eventually resolves,
+  // its result must be discarded.
+  it("ignores a stale response when a newer fetch completes first within the same mounted component", async () => {
+    let resolveStale!: (value: { events: Event[] }) => void;
+    let resolveNewer!: (value: { events: Event[] }) => void;
+
+    const stalePromise = new Promise<{ events: Event[] }>((resolve) => {
+      resolveStale = resolve;
+    });
+    const newerPromise = new Promise<{ events: Event[] }>((resolve) => {
+      resolveNewer = resolve;
+    });
+
+    // Initial render with TOKEN_A — first fetch is slow (stale)
+    setAuth(TOKEN_A);
+    mockListUpcomingEvents.mockReturnValueOnce(stalePromise);
+
+    const { rerender } = renderEventsPage();
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledWith(TOKEN_A);
+
+    // Token changes to TOKEN_B — component rerenders and issues a second fetch
+    setAuth(TOKEN_B);
+    mockListUpcomingEvents.mockReturnValueOnce(newerPromise);
+
+    rerender(<EventsPage />);
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledWith(TOKEN_B);
+
+    // The newer fetch resolves first with eventB
+    await act(async () => {
+      resolveNewer({ events: [eventB] });
+    });
+
+    expect(
+      await screen.findByText("Developer Conference")
+    ).toBeInTheDocument();
+
+    // The stale fetch now resolves with eventA — must be ignored
+    await act(async () => {
+      resolveStale({ events: [eventA] });
+    });
+
+    expect(screen.getByText("Developer Conference")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Summer Music Festival")
+    ).not.toBeInTheDocument();
+  });
+
+  // 19. Safely handle pending requests when the component unmounts.
+  //
+  // Limitation: React Testing Library does not provide a direct way to
+  // assert that setState was NOT called after unmount. This test verifies
+  // that resolving a pending promise after unmount does not throw an
+  // exception. In production React 18+, calling setState on an unmounted
+  // component is a no-op and does not throw, so the absence of an error
+  // is the observable guarantee we can make here.
+  it("does not throw when a pending request resolves after the component unmounts", async () => {
+    let resolveAfterUnmount!: (value: { events: Event[] }) => void;
+
+    mockListUpcomingEvents.mockReturnValue(
+      new Promise<{ events: Event[] }>((resolve) => {
+        resolveAfterUnmount = resolve;
+      })
+    );
+
+    const { unmount } = renderEventsPage();
+
+    // Loading indicator must be visible before unmount
+    expect(screen.getByRole("status")).toBeInTheDocument();
+
+    unmount();
+
+    // Resolving after unmount must not throw
+    await act(async () => {
+      resolveAfterUnmount({ events: [eventA] });
+    });
+  });
+});
