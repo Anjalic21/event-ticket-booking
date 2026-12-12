@@ -16,8 +16,9 @@ import { AuthProvider } from "./AuthProvider";
 import { useAuth } from "./useAuth";
 import { AUTH_TOKEN_KEY } from "./auth.context";
 import * as authApi from "./auth.api";
+import { ApiError, apiRequest, setUnauthorizedHandler } from "../api/client";
 
-import type { User } from "../types/auth";
+import type { LoginResponse, ProfileResponse, User } from "../types/auth";
 
 vi.mock("./auth.api");
 
@@ -36,6 +37,7 @@ const credentials = {
 describe("AuthProvider", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    setUnauthorizedHandler(null);
     vi.resetAllMocks();
   });
 
@@ -179,14 +181,14 @@ describe("AuthProvider", () => {
     expect(result.current.isLoading).toBe(false);
   });
 
-  it("removes an invalid or expired stored session", async () => {
+  it("removes an invalid or expired stored session on HTTP 401", async () => {
     sessionStorage.setItem(
       AUTH_TOKEN_KEY,
       "expired-token"
     );
 
     vi.mocked(authApi.getProfile).mockRejectedValue(
-      new Error("Invalid or expired token")
+      new ApiError(401, "Invalid or expired token")
     );
 
     const { result } = renderHook(
@@ -227,5 +229,259 @@ describe("AuthProvider", () => {
 
     expect(result.current.user?.role).toBe("ADMIN");
     expect(result.current.isAuthenticated).toBe(true);
+  });
+
+  it("never exposes an unverified stored token before session restoration completes", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "unverified-token");
+
+    let resolveProfile: ((value: ProfileResponse) => void) | undefined;
+    vi.mocked(authApi.getProfile).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+
+    resolveProfile?.({ user });
+
+    await waitFor(() => {
+      expect(result.current.isAuthenticated).toBe(true);
+    });
+
+    expect(result.current.token).toBe("unverified-token");
+  });
+
+  it("preserves the stored token without granting access on network or HTTP 5xx restoration errors", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+    vi.mocked(authApi.getProfile).mockRejectedValueOnce(
+      new ApiError(0, "Unable to connect to the server")
+    );
+
+    const { result, unmount } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+
+    unmount();
+
+    vi.mocked(authApi.getProfile).mockRejectedValueOnce(
+      new ApiError(503, "Service unavailable")
+    );
+
+    const secondMount = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await waitFor(() => {
+      expect(secondMount.result.current.isLoading).toBe(false);
+    });
+
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+    expect(secondMount.result.current.isAuthenticated).toBe(false);
+    expect(secondMount.result.current.user).toBeNull();
+    expect(secondMount.result.current.token).toBeNull();
+  });
+
+  it("does not restore a session if a pending login resolves after logout", async () => {
+    let resolveLogin: ((value: LoginResponse) => void) | undefined;
+    vi.mocked(authApi.login).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLogin = resolve;
+        })
+    );
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    let loginPromise: Promise<unknown> | undefined;
+    act(() => {
+      loginPromise = result.current.login(credentials);
+    });
+
+    act(() => {
+      result.current.logout();
+    });
+
+    resolveLogin?.({
+      message: "Login successful",
+      token: "stale-login-token",
+      user,
+    });
+
+    await act(async () => {
+      await loginPromise;
+    });
+
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
+  });
+
+  it("does not write to sessionStorage if a pending login resolves after AuthProvider unmounts", async () => {
+    let resolveLogin: ((value: LoginResponse) => void) | undefined;
+    vi.mocked(authApi.login).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLogin = resolve;
+        })
+    );
+
+    const { result, unmount } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    let loginPromise: Promise<unknown> | undefined;
+    act(() => {
+      loginPromise = result.current.login(credentials);
+    });
+
+    unmount();
+
+    resolveLogin?.({
+      message: "Login successful",
+      token: "orphaned-token",
+      user,
+    });
+
+    await loginPromise;
+
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
+  });
+
+  it("does not let a stale session-restoration response overwrite a newer successful login", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "old-token");
+
+    let resolveProfile: ((value: ProfileResponse) => void) | undefined;
+    vi.mocked(authApi.getProfile).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+
+    const newUser: User = {
+      id: "user-2",
+      name: "New User",
+      email: "new@example.com",
+      role: "ADMIN",
+    };
+
+    vi.mocked(authApi.login).mockResolvedValue({
+      message: "Login successful",
+      token: "new-token",
+      user: newUser,
+    });
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await act(async () => {
+      await result.current.login(credentials);
+    });
+
+    await act(async () => {
+      resolveProfile?.({ user });
+      await Promise.resolve();
+    });
+
+    expect(result.current.user).toEqual(newUser);
+    expect(result.current.token).toBe("new-token");
+    expect(result.current.isAuthenticated).toBe(true);
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("new-token");
+  });
+
+  it("leaves clean unauthenticated state when a failed login supersedes session restoration", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "old-token");
+
+    let rejectProfile: ((reason?: unknown) => void) | undefined;
+    vi.mocked(authApi.getProfile).mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectProfile = reject;
+        })
+    );
+
+    vi.mocked(authApi.login).mockRejectedValue(
+      new ApiError(401, "Invalid email or password")
+    );
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.login(credentials)
+      ).rejects.toThrow("Invalid email or password");
+    });
+
+    await act(async () => {
+      rejectProfile?.(new ApiError(401, "Invalid or expired token"));
+      await Promise.resolve();
+    });
+
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it("cleans up its unauthorized handler when AuthProvider unmounts", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        { message: "Invalid or expired token" },
+        { status: 401 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost:3000/api");
+
+    vi.mocked(authApi.login).mockResolvedValue({
+      message: "Login successful",
+      token: "active-token",
+      user,
+    });
+
+    const { result, unmount } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await act(async () => {
+      await result.current.login(credentials);
+    });
+
+    unmount();
+
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "active-token");
+
+    await expect(
+      apiRequest("/events", { token: "active-token" })
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("active-token");
+
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 });

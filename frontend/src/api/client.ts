@@ -4,6 +4,14 @@ export interface ApiRequestOptions {
   token?: string;
 }
 
+export type UnauthorizedHandler = (token: string) => void;
+
+export function setUnauthorizedHandler(
+  handler: UnauthorizedHandler | null
+): void {
+  void handler;
+}
+
 export class ApiError extends Error {
   readonly status: number;
 

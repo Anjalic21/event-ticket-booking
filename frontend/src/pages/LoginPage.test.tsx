@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -330,5 +331,67 @@ describe("LoginPage", () => {
     expect(
       screen.getByRole("heading", { name: "Event dashboard" })
     ).toBeInTheDocument();
+  });
+
+  it("does not navigate to the dashboard when a superseded login resolves without authenticating", async () => {
+    const user = userEvent.setup();
+    const loginMock = vi.fn().mockResolvedValue(false);
+    setAuth({ login: loginMock, isAuthenticated: false });
+
+    renderLoginPage();
+
+    await user.type(
+      screen.getByLabelText(/email address/i),
+      "user@example.com"
+    );
+    await user.type(
+      screen.getByLabelText(/^password$/i),
+      "Password123!"
+    );
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(loginMock).toHaveBeenCalledTimes(1);
+    });
+
+    expect(
+      screen.queryByRole("heading", { name: "Event dashboard" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /sign in/i })
+    ).toBeEnabled();
+  });
+
+  it("completes login navigation normally under React StrictMode", async () => {
+    const user = userEvent.setup();
+    const loginMock = vi.fn().mockResolvedValue(true);
+    setAuth({ login: loginMock });
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={["/login"]}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/" element={<h1>Event dashboard</h1>} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>
+    );
+
+    await user.type(
+      screen.getByLabelText(/email address/i),
+      "user@example.com"
+    );
+    await user.type(
+      screen.getByLabelText(/^password$/i),
+      "Password123!"
+    );
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Event dashboard" })
+      ).toBeInTheDocument();
+    });
   });
 });

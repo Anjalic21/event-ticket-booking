@@ -11,6 +11,7 @@ import {
 
 import App from "./App";
 import { AUTH_TOKEN_KEY } from "./auth/auth.context";
+import { apiRequest, setUnauthorizedHandler } from "./api/client";
 
 const regularUser = {
   id: "user-1",
@@ -36,6 +37,7 @@ describe("App routing and authentication integration", () => {
 
   beforeEach(() => {
     sessionStorage.clear();
+    setUnauthorizedHandler(null);
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("VITE_API_BASE_URL", "http://localhost:3000/api");
@@ -43,6 +45,7 @@ describe("App routing and authentication integration", () => {
   });
 
   afterEach(() => {
+    setUnauthorizedHandler(null);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -256,5 +259,236 @@ describe("App routing and authentication integration", () => {
     expect(
       screen.getByRole("link", { name: /back to/i })
     ).toBeInTheDocument();
+  });
+
+  it("invalidates the session, clears storage, and redirects to login with a session-expired notice on authenticated HTTP 401", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "active-token");
+    fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+
+    renderAppAt("/bookings");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /my bookings/i })
+      ).toBeInTheDocument();
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { message: "Invalid or expired token" },
+        { status: 401 }
+      )
+    );
+
+    await expect(
+      apiRequest("/bookings/me", { token: "active-token" })
+    ).rejects.toMatchObject({ status: 401 });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /welcome back/i })
+      ).toBeInTheDocument();
+    });
+
+    expect(window.location.pathname).toBe("/login");
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /session has expired/i
+    );
+  });
+
+  it("keeps failed login HTTP 401 as a normal login error without showing a session-expired message", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { message: "Invalid email or password" },
+        { status: 401 }
+      )
+    );
+
+    renderAppAt("/login");
+
+    await user.type(
+      screen.getByLabelText(/email address/i),
+      "alice@example.com"
+    );
+    await user.type(screen.getByLabelText(/^password$/i), "WrongPass");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Invalid email or password");
+    expect(alert).not.toHaveTextContent(/session has expired/i);
+    expect(window.location.pathname).toBe("/login");
+  });
+
+  it("does not log users out on HTTP 403, HTTP 5xx, or network errors", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "active-token");
+    fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+
+    renderAppAt("/");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /upcoming events/i })
+      ).toBeInTheDocument();
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Admin access required" }, { status: 403 })
+    );
+    await expect(
+      apiRequest("/events", { method: "POST", body: {}, token: "active-token" })
+    ).rejects.toMatchObject({ status: 403 });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Server error" }, { status: 500 })
+    );
+    await expect(
+      apiRequest("/events", { token: "active-token" })
+    ).rejects.toMatchObject({ status: 500 });
+
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(
+      apiRequest("/events", { token: "active-token" })
+    ).rejects.toMatchObject({ status: 0 });
+
+    expect(
+      screen.getByRole("heading", { name: /upcoming events/i })
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("active-token");
+  });
+
+  it("ignores delayed HTTP 401 responses for an older token after signing in with a new session", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        message: "Login successful",
+        token: "new-session-token",
+        user: regularUser,
+      })
+    );
+
+    renderAppAt("/login");
+
+    await user.type(
+      screen.getByLabelText(/email address/i),
+      "alice@example.com"
+    );
+    await user.type(screen.getByLabelText(/^password$/i), "Password123!");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /upcoming events/i })
+      ).toBeInTheDocument();
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { message: "Invalid or expired token" },
+        { status: 401 }
+      )
+    );
+
+    await expect(
+      apiRequest("/events", { token: "old-session-token" })
+    ).rejects.toMatchObject({ status: 401 });
+
+    expect(
+      screen.getByRole("heading", { name: /upcoming events/i })
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe(
+      "new-session-token"
+    );
+  });
+
+  it("handles multiple concurrent HTTP 401 responses cleanly without redirect loops", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "active-token");
+    fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+
+    renderAppAt("/");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /upcoming events/i })
+      ).toBeInTheDocument();
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        Response.json({ message: "Invalid or expired token" }, { status: 401 })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ message: "Invalid or expired token" }, { status: 401 })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ message: "Invalid or expired token" }, { status: 401 })
+      );
+
+    await Promise.allSettled([
+      apiRequest("/events", { token: "active-token" }),
+      apiRequest("/bookings/me", { token: "active-token" }),
+      apiRequest("/auth/me", { token: "active-token" }),
+    ]);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /welcome back/i })
+      ).toBeInTheDocument();
+    });
+
+    expect(window.location.pathname).toBe("/login");
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /session has expired/i
+    );
+  });
+
+  it("provides retry and sign-in-again recovery when session restoration fails with a transient error", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    renderAppAt("/bookings");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/unable to connect to the server/i);
+    expect(
+      screen.queryByRole("heading", { name: /my bookings/i })
+    ).not.toBeInTheDocument();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+
+    fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /my bookings/i })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("allows signing in again when session restoration fails with a transient error", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Service unavailable" }, { status: 503 })
+    );
+
+    renderAppAt("/bookings");
+
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: /sign in again/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /welcome back/i })
+      ).toBeInTheDocument();
+    });
+
+    expect(window.location.pathname).toBe("/login");
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
 });
