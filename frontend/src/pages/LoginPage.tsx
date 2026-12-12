@@ -10,13 +10,22 @@ import {
 } from "../auth/auth.validation";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordField } from "../components/PasswordField";
+import { SessionRecoveryCard } from "../components/SessionRecoveryCard";
 
 interface LoginLocationState {
   registrationSuccess?: string;
 }
 
 export function LoginPage() {
-  const { isAuthenticated, isLoading, login } = useAuth();
+  const {
+    isAuthenticated,
+    isLoading,
+    sessionError,
+    sessionExpiredMessage,
+    login,
+    logout,
+    retrySession,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -62,6 +71,18 @@ export function LoginPage() {
     );
   }
 
+  if (sessionError) {
+    return (
+      <SessionRecoveryCard
+        message={sessionError}
+        onRetry={() => {
+          void retrySession();
+        }}
+        onSignInAgain={logout}
+      />
+    );
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -82,12 +103,12 @@ export function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login({
+      const authenticated = await login({
         email: email.trim(),
         password,
       });
 
-      if (!isMountedRef.current) {
+      if (!isMountedRef.current || !authenticated) {
         return;
       }
 
@@ -137,7 +158,7 @@ export function LoginPage() {
         </div>
       )}
 
-      {submitError && (
+      {(submitError || sessionExpiredMessage) && (
         <div
           role="alert"
           className="mb-5 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700"
@@ -146,7 +167,7 @@ export function LoginPage() {
             className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
             aria-hidden="true"
           />
-          <span>{submitError}</span>
+          <span>{submitError || sessionExpiredMessage}</span>
         </div>
       )}
 

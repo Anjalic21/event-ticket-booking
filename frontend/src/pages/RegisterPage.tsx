@@ -11,9 +11,16 @@ import {
 } from "../auth/auth.validation";
 import { AuthLayout } from "../components/AuthLayout";
 import { PasswordField } from "../components/PasswordField";
+import { SessionRecoveryCard } from "../components/SessionRecoveryCard";
 
 export function RegisterPage() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const {
+    isAuthenticated,
+    isLoading,
+    sessionError,
+    logout,
+    retrySession,
+  } = useAuth();
   const navigate = useNavigate();
 
   const [name, setName] = useState("");
@@ -52,6 +59,21 @@ export function RegisterPage() {
           <span>Checking session...</span>
         </div>
       </main>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <SessionRecoveryCard
+        message={sessionError}
+        onRetry={() => {
+          void retrySession();
+        }}
+        onSignInAgain={() => {
+          logout();
+          navigate("/login", { replace: true });
+        }}
+      />
     );
   }
 

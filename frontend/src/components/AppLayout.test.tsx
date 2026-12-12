@@ -33,8 +33,11 @@ function setAuth(overrides: Partial<AuthContextValue> = {}) {
     token: "valid-token",
     isAuthenticated: true,
     isLoading: false,
-    login: vi.fn(),
+    sessionError: null,
+    sessionExpiredMessage: null,
+    login: vi.fn().mockResolvedValue(true),
     logout: vi.fn(),
+    retrySession: vi.fn(),
     ...overrides,
   });
 }

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   MemoryRouter,
@@ -38,8 +39,11 @@ function setAuth(
     token: null,
     isAuthenticated: false,
     isLoading: false,
-    login: vi.fn(),
+    sessionError: null,
+    sessionExpiredMessage: null,
+    login: vi.fn().mockResolvedValue(true),
     logout: vi.fn(),
+    retrySession: vi.fn(),
     ...overrides,
   });
 }
@@ -131,6 +135,34 @@ describe("ProtectedRoute", () => {
       screen.queryByText("My Bookings")
     ).not.toBeInTheDocument();
   });
+
+  it("renders session recovery controls instead of redirecting when sessionError is set", async () => {
+    const user = userEvent.setup();
+    const retrySessionMock = vi.fn().mockResolvedValue(undefined);
+    const logoutMock = vi.fn();
+
+    setAuth({
+      isAuthenticated: false,
+      isLoading: false,
+      sessionError: "Access denied",
+      retrySession: retrySessionMock,
+      logout: logoutMock,
+    });
+
+    renderRoutes("/bookings");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Access denied");
+    expect(screen.queryByText("Login page")).not.toBeInTheDocument();
+    expect(screen.queryByText("My Bookings")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+    expect(retrySessionMock).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole("button", { name: /sign in again/i })
+    );
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("AdminRoute", () => {
@@ -199,5 +231,32 @@ describe("AdminRoute", () => {
     expect(
       screen.queryByText("Login page")
     ).not.toBeInTheDocument();
+  });
+
+  it("renders session recovery controls on AdminRoute when sessionError is set", async () => {
+    const user = userEvent.setup();
+    const retrySessionMock = vi.fn().mockResolvedValue(undefined);
+    const logoutMock = vi.fn();
+
+    setAuth({
+      isAuthenticated: false,
+      isLoading: false,
+      sessionError: "Access denied",
+      retrySession: retrySessionMock,
+      logout: logoutMock,
+    });
+
+    renderRoutes("/admin");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Access denied");
+    expect(screen.queryByText("Admin dashboard")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+    expect(retrySessionMock).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole("button", { name: /sign in again/i })
+    );
+    expect(logoutMock).toHaveBeenCalledTimes(1);
   });
 });

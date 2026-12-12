@@ -10,8 +10,11 @@ export interface AuthContextValue {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (input: LoginInput) => Promise<boolean | void>;
+  sessionError: string | null;
+  sessionExpiredMessage: string | null;
+  login: (input: LoginInput) => Promise<boolean>;
   logout: () => void;
+  retrySession: () => Promise<void>;
 }
 
 export const AUTH_TOKEN_KEY =

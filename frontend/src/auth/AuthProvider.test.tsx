@@ -1,3 +1,4 @@
+import { StrictMode, type ReactNode } from "react";
 import {
   act,
   renderHook,
@@ -51,6 +52,7 @@ describe("AuthProvider", () => {
     expect(result.current.token).toBeNull();
     expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.isLoading).toBe(false);
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
 
   it("authenticates a user after successful login", async () => {
@@ -206,6 +208,7 @@ describe("AuthProvider", () => {
     expect(result.current.token).toBeNull();
     expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.isLoading).toBe(false);
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
 
   it("exposes the administrator role after login", async () => {
@@ -297,6 +300,28 @@ describe("AuthProvider", () => {
     expect(secondMount.result.current.isAuthenticated).toBe(false);
     expect(secondMount.result.current.user).toBeNull();
     expect(secondMount.result.current.token).toBeNull();
+  });
+
+  it("preserves the stored token and sets an access-denied recovery error when session restoration returns HTTP 403", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+    vi.mocked(authApi.getProfile).mockRejectedValueOnce(
+      new ApiError(403, "Access denied")
+    );
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(result.current.sessionError).toBe("Access denied");
+    expect(result.current.sessionExpiredMessage).toBeNull();
   });
 
   it("does not restore a session if a pending login resolves after logout", async () => {
@@ -445,6 +470,7 @@ describe("AuthProvider", () => {
     expect(result.current.token).toBeNull();
     expect(result.current.isAuthenticated).toBe(false);
     expect(result.current.isLoading).toBe(false);
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
 
   it("cleans up its unauthorized handler when AuthProvider unmounts", async () => {
@@ -480,6 +506,138 @@ describe("AuthProvider", () => {
     ).rejects.toMatchObject({ status: 401 });
 
     expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("active-token");
+
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("prevents overlapping retrySession calls from sending duplicate profile requests", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+
+    let resolveRetry: ((value: ProfileResponse) => void) | undefined;
+    vi.mocked(authApi.getProfile)
+      .mockRejectedValueOnce(new ApiError(0, "Unable to connect to the server"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRetry = resolve;
+          })
+      );
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.sessionError).toBe(
+      "Unable to connect to the server"
+    );
+
+    let firstRetry: Promise<void> | undefined;
+    let secondRetry: Promise<void> | undefined;
+
+    act(() => {
+      firstRetry = result.current.retrySession();
+      secondRetry = result.current.retrySession();
+    });
+
+    expect(authApi.getProfile).toHaveBeenCalledTimes(2);
+
+    resolveRetry?.({ user });
+
+    await act(async () => {
+      await Promise.all([firstRetry, secondRetry]);
+    });
+
+    expect(result.current.isAuthenticated).toBe(true);
+    expect(result.current.sessionError).toBeNull();
+  });
+
+  it("does not restore a session if retrySession is superseded by logout", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+
+    let resolveRetry: ((value: ProfileResponse) => void) | undefined;
+    vi.mocked(authApi.getProfile)
+      .mockRejectedValueOnce(new ApiError(503, "Service unavailable"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRetry = resolve;
+          })
+      );
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: AuthProvider,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    let retryPromise: Promise<void> | undefined;
+    act(() => {
+      retryPromise = result.current.retrySession();
+    });
+
+    act(() => {
+      result.current.logout();
+    });
+
+    resolveRetry?.({ user });
+
+    await act(async () => {
+      await retryPromise;
+    });
+
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.token).toBeNull();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
+  });
+
+  it("restores session and handles HTTP 401 invalidation cleanly under React StrictMode", async () => {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "strict-token");
+    vi.mocked(authApi.getProfile).mockResolvedValue({ user });
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        { message: "Invalid or expired token" },
+        { status: 401 }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("VITE_API_BASE_URL", "http://localhost:3000/api");
+
+    function StrictWrapper({ children }: { children: ReactNode }) {
+      return (
+        <StrictMode>
+          <AuthProvider>{children}</AuthProvider>
+        </StrictMode>
+      );
+    }
+
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: StrictWrapper,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isAuthenticated).toBe(true);
+    });
+
+    await act(async () => {
+      await expect(
+        apiRequest("/events", { token: "strict-token" })
+      ).rejects.toMatchObject({ status: 401 });
+    });
+
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.sessionExpiredMessage).toBe(
+      "Your session has expired. Please sign in again."
+    );
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
 
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

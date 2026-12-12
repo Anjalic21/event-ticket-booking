@@ -1,8 +1,16 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { SessionRecoveryCard } from "../components/SessionRecoveryCard";
 
 export function AdminRoute() {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    sessionError,
+    retrySession,
+    logout,
+  } = useAuth();
 
   if (isLoading) {
     return (
@@ -12,6 +20,18 @@ export function AdminRoute() {
       >
         Loading...
       </div>
+    );
+  }
+
+  if (!isAuthenticated && sessionError) {
+    return (
+      <SessionRecoveryCard
+        message={sessionError}
+        onRetry={() => {
+          void retrySession();
+        }}
+        onSignInAgain={logout}
+      />
     );
   }
 

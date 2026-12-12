@@ -491,4 +491,149 @@ describe("App routing and authentication integration", () => {
     expect(window.location.pathname).toBe("/login");
     expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
+
+  it("ignores a genuinely delayed HTTP 401 from an older session after logout and re-login even with an identical token", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "reusable-token");
+    fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+
+    renderAppAt("/");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /upcoming events/i })
+      ).toBeInTheDocument();
+    });
+
+    let resolveDelayed401: ((response: Response) => void) | undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveDelayed401 = resolve;
+        })
+    );
+
+    const delayedRequest = apiRequest("/events", {
+      token: "reusable-token",
+    });
+
+    await user.click(screen.getByRole("button", { name: /log out/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /welcome back/i })
+      ).toBeInTheDocument();
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        message: "Login successful",
+        token: "reusable-token",
+        user: regularUser,
+      })
+    );
+
+    await user.type(
+      screen.getByLabelText(/email address/i),
+      "alice@example.com"
+    );
+    await user.type(screen.getByLabelText(/^password$/i), "Password123!");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /upcoming events/i })
+      ).toBeInTheDocument();
+    });
+
+    resolveDelayed401?.(
+      Response.json(
+        { message: "Invalid or expired token" },
+        { status: 401 }
+      )
+    );
+
+    await expect(delayedRequest).rejects.toMatchObject({ status: 401 });
+
+    expect(
+      screen.getByRole("heading", { name: /upcoming events/i })
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("reusable-token");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("preserves the saved token and renders recoverable access-denied UI when session restoration returns HTTP 403", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Access denied" }, { status: 403 })
+    );
+
+    renderAppAt("/bookings");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Access denied");
+    expect(
+      screen.queryByRole("heading", { name: /my bookings/i })
+    ).not.toBeInTheDocument();
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+
+    fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /my bookings/i })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("renders consistent session recovery on admin, login, and register routes on HTTP 403 restoration failure", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(AUTH_TOKEN_KEY, "saved-token");
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Access denied" }, { status: 403 })
+    );
+
+    const firstMount = renderAppAt("/admin");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Access denied"
+    );
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+    firstMount.unmount();
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Access denied" }, { status: 403 })
+    );
+    const secondMount = renderAppAt("/login");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Access denied"
+    );
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+    secondMount.unmount();
+
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ message: "Access denied" }, { status: 403 })
+    );
+    renderAppAt("/register");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Access denied"
+    );
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBe("saved-token");
+
+    await user.click(
+      screen.getByRole("button", { name: /sign in again/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /welcome back/i })
+      ).toBeInTheDocument();
+    });
+    expect(window.location.pathname).toBe("/login");
+    expect(sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
+  });
 });

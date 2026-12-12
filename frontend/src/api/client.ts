@@ -6,10 +6,25 @@ export interface ApiRequestOptions {
 
 export type UnauthorizedHandler = (token: string) => void;
 
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+let sessionGeneration = 0;
+
 export function setUnauthorizedHandler(
   handler: UnauthorizedHandler | null
 ): void {
-  void handler;
+  unauthorizedHandler = handler;
+}
+
+export function clearUnauthorizedHandler(
+  handler: UnauthorizedHandler
+): void {
+  if (unauthorizedHandler === handler) {
+    unauthorizedHandler = null;
+  }
+}
+
+export function advanceSessionGeneration(): void {
+  sessionGeneration += 1;
 }
 
 export class ApiError extends Error {
@@ -59,6 +74,7 @@ export async function apiRequest<T>(
 
   const url =
     `${getApiBaseUrl()}/${path.replace(/^\/+/, "")}`;
+  const requestGeneration = sessionGeneration;
 
   const headers = new Headers({
     Accept: "application/json",
@@ -114,6 +130,15 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      token &&
+      unauthorizedHandler &&
+      requestGeneration === sessionGeneration
+    ) {
+      unauthorizedHandler(token);
+    }
+
     throw new ApiError(
       response.status,
       getErrorMessage(data, response.status)

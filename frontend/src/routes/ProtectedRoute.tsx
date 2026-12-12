@@ -1,8 +1,15 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { SessionRecoveryCard } from "../components/SessionRecoveryCard";
 
 export function ProtectedRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const {
+    isAuthenticated,
+    isLoading,
+    sessionError,
+    retrySession,
+    logout,
+  } = useAuth();
 
   if (isLoading) {
     return (
@@ -12,6 +19,18 @@ export function ProtectedRoute() {
       >
         Loading...
       </div>
+    );
+  }
+
+  if (!isAuthenticated && sessionError) {
+    return (
+      <SessionRecoveryCard
+        message={sessionError}
+        onRetry={() => {
+          void retrySession();
+        }}
+        onSignInAgain={logout}
+      />
     );
   }
 

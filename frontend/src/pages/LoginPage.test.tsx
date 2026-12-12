@@ -21,8 +21,11 @@ function setAuth(overrides: Partial<AuthContextValue> = {}) {
     token: null,
     isAuthenticated: false,
     isLoading: false,
-    login: vi.fn(),
+    sessionError: null,
+    sessionExpiredMessage: null,
+    login: vi.fn().mockResolvedValue(true),
     logout: vi.fn(),
+    retrySession: vi.fn(),
     ...overrides,
   });
 }
@@ -144,11 +147,11 @@ describe("LoginPage", () => {
 
   it("disables submission and shows a loading state while login is pending", async () => {
     const user = userEvent.setup();
-    let resolveLogin: (() => void) | undefined;
+    let resolveLogin: ((authenticated: boolean) => void) | undefined;
 
     const loginMock = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<boolean>((resolve) => {
           resolveLogin = resolve;
         })
     );
@@ -176,7 +179,7 @@ describe("LoginPage", () => {
     await user.click(pendingButton);
     expect(loginMock).toHaveBeenCalledTimes(1);
 
-    resolveLogin?.();
+    resolveLogin?.(true);
 
     await waitFor(() => {
       expect(
@@ -187,7 +190,7 @@ describe("LoginPage", () => {
 
   it("submits credentials and redirects to the event dashboard on success", async () => {
     const user = userEvent.setup();
-    const loginMock = vi.fn().mockResolvedValue(undefined);
+    const loginMock = vi.fn().mockResolvedValue(true);
     setAuth({ login: loginMock });
 
     renderLoginPage();
@@ -300,7 +303,7 @@ describe("LoginPage", () => {
     const loginMock = vi
       .fn()
       .mockRejectedValueOnce(new ApiError(401, "Invalid email or password"))
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce(true);
     setAuth({ login: loginMock });
 
     renderLoginPage();
@@ -393,5 +396,34 @@ describe("LoginPage", () => {
         screen.getByRole("heading", { name: "Event dashboard" })
       ).toBeInTheDocument();
     });
+  });
+
+  it("renders session recovery controls on LoginPage when sessionError is set", async () => {
+    const user = userEvent.setup();
+    const retrySessionMock = vi.fn().mockResolvedValue(undefined);
+    const logoutMock = vi.fn();
+
+    setAuth({
+      isAuthenticated: false,
+      isLoading: false,
+      sessionError: "Access denied",
+      retrySession: retrySessionMock,
+      logout: logoutMock,
+    });
+
+    renderLoginPage();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Access denied");
+    expect(
+      screen.queryByRole("button", { name: /sign in$/i })
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+    expect(retrySessionMock).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole("button", { name: /sign in again/i })
+    );
+    expect(logoutMock).toHaveBeenCalledTimes(1);
   });
 });

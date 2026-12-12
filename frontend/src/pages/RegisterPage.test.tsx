@@ -34,8 +34,11 @@ function setAuth(overrides: Partial<AuthContextValue> = {}) {
     token: null,
     isAuthenticated: false,
     isLoading: false,
-    login: vi.fn(),
+    sessionError: null,
+    sessionExpiredMessage: null,
+    login: vi.fn().mockResolvedValue(true),
     logout: vi.fn(),
+    retrySession: vi.fn(),
     ...overrides,
   });
 }
@@ -352,5 +355,37 @@ describe("RegisterPage", () => {
     expect(
       screen.queryByRole("button", { name: /create account/i })
     ).not.toBeInTheDocument();
+  });
+
+  it("renders session recovery controls on RegisterPage when sessionError is set", async () => {
+    const user = userEvent.setup();
+    const retrySessionMock = vi.fn().mockResolvedValue(undefined);
+    const logoutMock = vi.fn();
+
+    setAuth({
+      isAuthenticated: false,
+      isLoading: false,
+      sessionError: "Access denied",
+      retrySession: retrySessionMock,
+      logout: logoutMock,
+    });
+
+    renderRegisterPage();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Access denied");
+    expect(
+      screen.queryByRole("button", { name: /create account/i })
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+    expect(retrySessionMock).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole("button", { name: /sign in again/i })
+    );
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("heading", { name: "Login page" })
+    ).toBeInTheDocument();
   });
 });
