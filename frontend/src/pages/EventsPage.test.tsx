@@ -1350,4 +1350,106 @@ describe("EventsPage — booking submission", () => {
     expect(mockBookEvent).toHaveBeenCalledTimes(1);
   });
 
+
+
+  // Pending booking session safety
+
+  it("ignores a successful booking response from a previous session", async () => {
+    let resolveBooking!: (response: BookEventResponse) => void;
+
+    mockBookEvent.mockReturnValueOnce(
+      new Promise<BookEventResponse>((resolve) => {
+        resolveBooking = resolve;
+      })
+    );
+
+    const view = renderEventsPage();
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventB],
+    });
+
+    setAuth(TOKEN_B);
+    view.rerender(<EventsPage />);
+
+    expect(
+      await screen.findByText(eventB.name)
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveBooking(bookingResponse);
+    });
+
+    expect(
+      screen.queryByText("Tickets booked successfully")
+    ).not.toBeInTheDocument();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(screen.getByText(eventB.name)).toBeInTheDocument();
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+
+    expect(mockListUpcomingEvents).toHaveBeenLastCalledWith(
+      TOKEN_B
+    );
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a rejected booking response from a previous session", async () => {
+    let rejectBooking!: (reason: unknown) => void;
+
+    mockBookEvent.mockReturnValueOnce(
+      new Promise<BookEventResponse>((_, reject) => {
+        rejectBooking = reject;
+      })
+    );
+
+    const view = renderEventsPage();
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventB],
+    });
+
+    setAuth(TOKEN_B);
+    view.rerender(<EventsPage />);
+
+    expect(
+      await screen.findByText(eventB.name)
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      rejectBooking(
+        new ApiError(409, "Insufficient available seats")
+      );
+    });
+
+    expect(
+      screen.queryByText("Insufficient available seats")
+    ).not.toBeInTheDocument();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(screen.getByText(eventB.name)).toBeInTheDocument();
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+
+    expect(mockListUpcomingEvents).toHaveBeenLastCalledWith(
+      TOKEN_B
+    );
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
 });
