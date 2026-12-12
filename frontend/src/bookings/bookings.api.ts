@@ -1,3 +1,5 @@
+import { apiRequest } from "../api/client";
+
 import type {
   BookEventInput,
   BookEventResponse,
@@ -8,9 +10,14 @@ export async function bookEvent(
   eventId: string,
   input: BookEventInput
 ): Promise<BookEventResponse> {
-  void token;
-  void eventId;
-  void input;
-
-  throw new Error("Not implemented");
+  return apiRequest<BookEventResponse>(
+    `/events/${encodeURIComponent(eventId)}/book`,
+    {
+      method: "POST",
+      token,
+      body: {
+        ticketCount: input.ticketCount,
+      },
+    }
+  );
 }
