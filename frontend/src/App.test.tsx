@@ -495,7 +495,10 @@ describe("App routing and authentication integration", () => {
   it("ignores a genuinely delayed HTTP 401 from an older session after logout and re-login even with an identical token", async () => {
     const user = userEvent.setup();
     sessionStorage.setItem(AUTH_TOKEN_KEY, "reusable-token");
+    // 1. Session profile restore
     fetchMock.mockResolvedValueOnce(Response.json({ user: regularUser }));
+    // 2. EventsPage initial fetch
+    fetchMock.mockResolvedValueOnce(Response.json({ events: [] }));
 
     renderAppAt("/");
 
@@ -525,6 +528,7 @@ describe("App routing and authentication integration", () => {
       ).toBeInTheDocument();
     });
 
+    // 3. Login response
     fetchMock.mockResolvedValueOnce(
       Response.json({
         message: "Login successful",
@@ -532,6 +536,8 @@ describe("App routing and authentication integration", () => {
         user: regularUser,
       })
     );
+    // 4. EventsPage fetch after re-login
+    fetchMock.mockResolvedValueOnce(Response.json({ events: [] }));
 
     await user.type(
       screen.getByLabelText(/email address/i),
