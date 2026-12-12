@@ -1,31 +1,50 @@
-import { Ticket } from "lucide-react";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+
+import { AuthProvider } from "./auth/AuthProvider";
+import { ProtectedRoute } from "./routes/ProtectedRoute";
+import { AdminRoute } from "./routes/AdminRoute";
+import { AppLayout } from "./components/AppLayout";
+import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { EventsPage } from "./pages/EventsPage";
+import { BookingsPage } from "./pages/BookingsPage";
+import { AdminEventsPage } from "./pages/AdminEventsPage";
+import { AdminEventFormPage } from "./pages/AdminEventFormPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
 function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-      <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm">
-        <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-600 text-white">
-          <Ticket size={32} />
-        </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
 
-        <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-indigo-600">
-          Event Ticket Booking
-        </p>
+          <Route element={<ProtectedRoute />}>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<EventsPage />} />
+              <Route path="/bookings" element={<BookingsPage />} />
+            </Route>
+          </Route>
 
-        <h1 className="text-4xl font-bold tracking-tight text-slate-900">
-          Your next experience awaits.
-        </h1>
+          <Route element={<AdminRoute />}>
+            <Route element={<AppLayout />}>
+              <Route path="/admin" element={<AdminEventsPage />} />
+              <Route
+                path="/admin/events/new"
+                element={<AdminEventFormPage mode="create" />}
+              />
+              <Route
+                path="/admin/events/:id/edit"
+                element={<AdminEventFormPage mode="edit" />}
+              />
+            </Route>
+          </Route>
 
-        <p className="mt-4 leading-relaxed text-slate-500">
-          Discover upcoming events, reserve your tickets,
-          and manage your bookings in one place.
-        </p>
-
-        <div className="mt-8 rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
-          Frontend initialized successfully
-        </div>
-      </section>
-    </main>
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

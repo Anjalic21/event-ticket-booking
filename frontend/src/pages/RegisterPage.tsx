@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { AlertCircle, Loader2 } from "lucide-react";
 
@@ -24,6 +24,15 @@ export function RegisterPage() {
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
@@ -76,6 +85,10 @@ export function RegisterPage() {
         password,
       });
 
+      if (!isMountedRef.current) {
+        return;
+      }
+
       navigate("/login", {
         replace: true,
         state: {
@@ -84,12 +97,18 @@ export function RegisterPage() {
         },
       });
     } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
+
       setSubmitError(
         getErrorMessage(error, "Unable to create account. Please try again.")
       );
     } finally {
       submittingRef.current = false;
-      setIsSubmitting(false);
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
   }
 

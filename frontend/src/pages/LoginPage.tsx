@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 
@@ -31,6 +31,15 @@ export function LoginPage() {
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   if (isAuthenticated) {
     return <Navigate to="/" replace />;
@@ -78,14 +87,24 @@ export function LoginPage() {
         password,
       });
 
+      if (!isMountedRef.current) {
+        return;
+      }
+
       navigate("/", { replace: true });
     } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
+
       setSubmitError(
         getErrorMessage(error, "Unable to sign in. Please try again.")
       );
     } finally {
       submittingRef.current = false;
-      setIsSubmitting(false);
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
   }
 
