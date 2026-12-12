@@ -235,6 +235,12 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   const [bookingError, setBookingError] =
     useState<string | null>(null);
 
+  const [bookingWarning, setBookingWarning] =
+    useState<string | null>(null);
+
+  const [uncertainOutcome, setUncertainOutcome] =
+    useState(false);
+
   const [fetchStatus, setFetchStatus] = useState<FetchStatus>({
     status: "loading",
   });
@@ -321,20 +327,31 @@ function EventsDashboard({ token }: EventsDashboardProps) {
 
     setBookingError(null);
     setBookingSuccess(null);
+    setBookingWarning(null);
+    setUncertainOutcome(false);
     setSelectedEvent(event);
   }
 
   function handleCloseBooking(): void {
     if (bookingLockRef.current) return;
 
+    if (uncertainOutcome) {
+      setBookingWarning(bookingError);
+    }
+
     setSelectedEvent(null);
     setBookingError(null);
+    setUncertainOutcome(false);
   }
 
   async function handleConfirmBooking(
     ticketCount: number
   ): Promise<void> {
-    if (!selectedEvent || bookingLockRef.current) {
+    if (
+      !selectedEvent ||
+      bookingLockRef.current ||
+      uncertainOutcome
+    ) {
       return;
     }
 
@@ -371,6 +388,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     setIsBooking(true);
     setBookingError(null);
     setBookingSuccess(null);
+    setBookingWarning(null);
 
     try {
       const response = await bookEvent(
@@ -393,12 +411,44 @@ function EventsDashboard({ token }: EventsDashboardProps) {
         return;
       }
 
-      const message =
+      if (
+        err instanceof ApiError &&
+        (err.status === 404 || err.status === 409)
+      ) {
+        // The event snapshot is no longer reliable.
+        // Refresh the applied request without repeating the booking.
+        setSelectedEvent(null);
+        setBookingError(null);
+        setBookingWarning(err.message);
+
+        setFetchStatus({ status: "loading" });
+        startRequest(submittedRequest);
+        return;
+      }
+
+      if (
+        err instanceof ApiError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        err.status !== 408
+      ) {
+        // A definite rejection: allow the user to correct the request.
+        setBookingError(err.message);
+        return;
+      }
+
+      // A network failure, server error or invalid successful response
+      // does not reliably establish whether the booking was created.
+      setUncertainOutcome(true);
+
+      const detail =
         err instanceof ApiError
           ? err.message
-          : "Unable to confirm booking. Please check your bookings before trying again.";
+          : "Unable to confirm booking.";
 
-      setBookingError(message);
+      setBookingError(
+        `${detail} The booking outcome is uncertain. Please check your bookings before trying again.`
+      );
     } finally {
       if (bookingOperationRef.current === operationId) {
         bookingLockRef.current = false;
@@ -479,12 +529,22 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     </div>
   );
 
+  const bookingWarningNotice = bookingWarning && (
+    <div
+      role="alert"
+      className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800"
+    >
+      {bookingWarning}
+    </div>
+  );
+
   // Loading
   if (fetchStatus.status === "loading") {
     return (
       <section className="space-y-6">
         <PageHeader />
         {bookingNotice}
+        {bookingWarningNotice}
         {filterPanel}
         <div
           role="status"
@@ -508,6 +568,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
       <section className="space-y-6">
         <PageHeader />
         {bookingNotice}
+        {bookingWarningNotice}
         {filterPanel}
         <div
           role="alert"
@@ -549,6 +610,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
       <section className="space-y-6">
         <PageHeader />
         {bookingNotice}
+        {bookingWarningNotice}
         {filterPanel}
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -586,6 +648,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     <section className="space-y-6">
       <PageHeader />
       {bookingNotice}
+      {bookingWarningNotice}
       {filterPanel}
       {isSearch && (
         <p className="text-sm text-slate-500">
@@ -607,6 +670,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
           key={selectedEvent.id}
           event={selectedEvent}
           isSubmitting={isBooking}
+          confirmationDisabled={uncertainOutcome}
           error={bookingError}
           onClose={handleCloseBooking}
           onConfirm={handleConfirmBooking}

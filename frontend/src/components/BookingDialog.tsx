@@ -19,6 +19,7 @@ import type { Event } from "../types/event";
 export interface BookingDialogProps {
   event: Event;
   isSubmitting: boolean;
+  confirmationDisabled?: boolean;
   error: string | null;
   onClose: () => void;
   onConfirm: (ticketCount: number) => void;
@@ -27,6 +28,7 @@ export interface BookingDialogProps {
 export default function BookingDialog({
   event,
   isSubmitting,
+  confirmationDisabled = false,
   error,
   onClose,
   onConfirm,
@@ -74,7 +76,7 @@ export default function BookingDialog({
   const validationError =
     eligibilityError ?? validation.error;
 
-  const canConfirm =
+  const canConfirm = !confirmationDisabled &&
     !isSubmitting &&
     validationError === null &&
     validation.ticketCount !== null;
