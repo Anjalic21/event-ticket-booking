@@ -1200,4 +1200,154 @@ describe("EventsPage — booking submission", () => {
     expect(mockBookEvent).toHaveBeenCalledTimes(1);
   });
 
+
+
+  // Milestone 4.2.3C.2 — Refresh failure and race safety
+
+  it("preserves booking confirmation when inventory refresh fails", async () => {
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to retrieve events")
+      );
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Tickets booked successfully")
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(/booking was successful.*refresh/i)
+    ).toBeInTheDocument();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries inventory refresh without repeating the booking", async () => {
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to retrieve events")
+      )
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 117 }],
+      });
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    const retry = await screen.findByRole("button", {
+      name: /retry/i,
+    });
+
+    await user.click(retry);
+
+    expect(await screen.findByText("117")).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Tickets booked successfully")
+    ).toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(3);
+  });
+
+  it("preserves the conflict warning when inventory refresh fails", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(409, "Insufficient available seats")
+    );
+
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to retrieve events")
+      );
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Insufficient available seats")
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByRole("button", { name: /retry/i })
+    ).toBeInTheDocument();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refresh inventory after a pending booking resolves following unmount", async () => {
+    let resolveBooking!: (response: BookEventResponse) => void;
+
+    mockBookEvent.mockReturnValueOnce(
+      new Promise<BookEventResponse>((resolve) => {
+        resolveBooking = resolve;
+      })
+    );
+
+    const view = renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+
+    resolveBooking(bookingResponse);
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(1);
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves the uncertain outcome warning when the dialog is cancelled", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(0, "Unable to connect to the server")
+    );
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    await screen.findByText(
+      /check your bookings before trying again/i
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /^cancel$/i })
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(
+      screen.getByText(/check your bookings before trying again/i)
+    ).toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
 });
