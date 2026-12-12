@@ -1,18 +1,52 @@
 
+import { apiRequest } from "../api/client";
+
 import type {
   EventsResponse,
   EventSearchFilters,
 } from "../types/event";
 
-export async function listUpcomingEvents(
-  _token: string
+export function listUpcomingEvents(
+  token: string
 ): Promise<EventsResponse> {
-  throw new Error("Not implemented");
+  return apiRequest<EventsResponse>(
+    "/events",
+    { token }
+  );
 }
 
-export async function searchEvents(
-  _token: string,
-  _filters: EventSearchFilters
+export function searchEvents(
+  token: string,
+  filters: EventSearchFilters
 ): Promise<EventsResponse> {
-  throw new Error("Not implemented");
+  const params = new URLSearchParams();
+
+  const filterKeys: (keyof EventSearchFilters)[] = [
+    "name",
+    "venue",
+    "category",
+    "startDate",
+    "endDate",
+    "minPrice",
+    "maxPrice",
+  ];
+
+  for (const key of filterKeys) {
+    const value = filters[key]?.trim();
+
+    if (value) {
+      params.set(key, value);
+    }
+  }
+
+  const query = params.toString();
+
+  const path = query
+    ? `/events/search?${query}`
+    : "/events/search";
+
+  return apiRequest<EventsResponse>(
+    path,
+    { token }
+  );
 }
