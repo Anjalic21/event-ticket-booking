@@ -956,4 +956,248 @@ describe("EventsPage — booking submission", () => {
       screen.getByRole("textbox", { name: /^category$/i })
     ).toHaveValue("Technology");
   });
+
+
+  // Milestone 4.2.3C.1 — Booking error handling
+
+  it("preserves the selected quantity after a validation rejection", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(400, "Invalid ticket quantity")
+    );
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Invalid ticket quantity")
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", {
+        name: /number of tickets/i,
+      })
+    ).toHaveValue("3");
+
+    expect(confirmationButton()).toBeEnabled();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(1);
+
+    expect(
+      screen.queryByText("Tickets booked successfully")
+    ).not.toBeInTheDocument();
+  });
+
+  it("refreshes inventory after an insufficient seats conflict", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(409, "Insufficient available seats")
+    );
+
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 2 }],
+      });
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Insufficient available seats")
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(await screen.findByText("2")).toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+
+    expect(
+      screen.queryByText("Tickets booked successfully")
+    ).not.toBeInTheDocument();
+  });
+
+  it("refreshes events when the selected event has already started", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(409, "Event has already started")
+    );
+
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockResolvedValueOnce({ events: [] });
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Event has already started")
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText("Nothing scheduled yet")
+    ).toBeInTheDocument();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes events when the selected event no longer exists", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(404, "Event not found")
+    );
+
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockResolvedValueOnce({ events: [] });
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Event not found")
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText("Nothing scheduled yet")
+    ).toBeInTheDocument();
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [0, "Unable to connect to the server"],
+    [500, "Unable to book tickets"],
+    [201, "Invalid response from the server"],
+  ])(
+    "prevents immediate resubmission after an uncertain outcome (%s)",
+    async (status, message) => {
+      mockBookEvent.mockRejectedValueOnce(
+        new ApiError(status, message)
+      );
+
+      renderEventsPage();
+
+      const user = await openBooking();
+
+      await selectThreeTickets(user);
+      await user.click(confirmationButton());
+
+      expect(
+        await screen.findByText(/check your bookings before trying again/i)
+      ).toBeInTheDocument();
+
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+      expect(
+        screen.getByRole("textbox", {
+          name: /number of tickets/i,
+        })
+      ).toHaveValue("3");
+
+      expect(confirmationButton()).toBeDisabled();
+
+      expect(
+        screen.getByRole("button", { name: /^cancel$/i })
+      ).toBeEnabled();
+
+      await user.click(confirmationButton());
+
+      expect(mockBookEvent).toHaveBeenCalledTimes(1);
+
+      expect(
+        screen.queryByText("Tickets booked successfully")
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it("refreshes the applied search after a booking conflict", async () => {
+    mockBookEvent.mockRejectedValueOnce(
+      new ApiError(409, "Insufficient available seats")
+    );
+
+    mockSearchEvents
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 0 }],
+      });
+
+    renderEventsPage();
+
+    const user = userEvent.setup();
+
+    await screen.findByText(eventA.name);
+
+    const category = screen.getByRole("textbox", {
+      name: /^category$/i,
+    });
+
+    await user.type(category, "Music");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /apply filters/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+    });
+
+    await screen.findByText(eventA.name);
+
+    await user.clear(category);
+    await user.type(category, "Technology");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Sold Out")
+    ).toBeInTheDocument();
+
+    expect(mockSearchEvents).toHaveBeenCalledTimes(2);
+
+    expect(mockSearchEvents).toHaveBeenLastCalledWith(
+      TOKEN_A,
+      { category: "Music" }
+    );
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(1);
+
+    expect(
+      screen.getByRole("textbox", { name: /^category$/i })
+    ).toHaveValue("Technology");
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
 });
