@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
@@ -9,9 +9,16 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
-import { listUpcomingEvents } from "../events/events.api";
+import { listUpcomingEvents, searchEvents } from "../events/events.api";
 import { ApiError } from "../api/client";
-import type { Event } from "../types/event";
+import { EventFilters } from "./EventFilters";
+import {
+  buildFilters,
+  validateFilters,
+  type FilterFormValues,
+  type FilterValidationErrors,
+} from "./eventFilterValidation";
+import type { Event, EventSearchFilters } from "../types/event";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -36,6 +43,16 @@ function formatDateTime(iso: string): string {
 function isStarted(dateTime: string): boolean {
   return new Date(dateTime) <= new Date();
 }
+
+const EMPTY_FORM: FilterFormValues = {
+  name: "",
+  venue: "",
+  category: "",
+  startDate: "",
+  endDate: "",
+  minPrice: "",
+  maxPrice: "",
+};
 
 // ---------------------------------------------------------------------------
 // EventCard
@@ -155,65 +172,181 @@ function EventCard({ event }: EventCardProps) {
 }
 
 // ---------------------------------------------------------------------------
-// EventsPage
+// Request types
 // ---------------------------------------------------------------------------
 
-type FetchState =
+type SubmittedRequest =
+  | { type: "upcoming" }
+  | { type: "search"; filters: EventSearchFilters };
+
+type FetchStatus =
   | { status: "loading" }
   | { status: "success"; events: Event[] }
   | { status: "error"; message: string };
 
-function runFetch(
-  token: string,
-  fetchIdRef: React.MutableRefObject<number>,
-  setFetchState: React.Dispatch<React.SetStateAction<FetchState>>
-): void {
-  const fetchId = ++fetchIdRef.current;
+// ---------------------------------------------------------------------------
+// PageHeader — shared across all states
+// ---------------------------------------------------------------------------
 
-  setFetchState({ status: "loading" });
-
-  listUpcomingEvents(token).then(
-    (data) => {
-      if (fetchIdRef.current !== fetchId) return;
-      setFetchState({ status: "success", events: data.events });
-    },
-    (err: unknown) => {
-      if (fetchIdRef.current !== fetchId) return;
-      const message =
-        err instanceof ApiError ? err.message : "Unable to retrieve events";
-      setFetchState({ status: "error", message });
-    }
+function PageHeader() {
+  return (
+    <div>
+      <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+        Upcoming Events
+      </h1>
+      <p className="mt-1 text-sm text-slate-600">
+        Discover upcoming events and reserve your tickets.
+      </p>
+    </div>
   );
 }
 
-export function EventsPage() {
-  const { token } = useAuth();
-  const [fetchState, setFetchState] = useState<FetchState>({
-    status: "loading",
-  });
+// ---------------------------------------------------------------------------
+// EventsDashboard — session-scoped inner component
+//
+// Keyed by token in EventsPage. When the token changes React unmounts this
+// component entirely and mounts a fresh instance, resetting all state to its
+// initial values without any setState calls inside an effect.
+// ---------------------------------------------------------------------------
+
+interface EventsDashboardProps {
+  token: string;
+}
+
+function EventsDashboard({ token }: EventsDashboardProps) {
+  // Race-safety counter — incremented before every new request and in cleanup
   const fetchIdRef = useRef(0);
 
-  useEffect(() => {
-    if (!token) return;
+  const [fetchStatus, setFetchStatus] = useState<FetchStatus>({
+    status: "loading",
+  });
+  const [draftFilters, setDraftFilters] = useState<FilterFormValues>(EMPTY_FORM);
+  const [formErrors, setFormErrors] = useState<FilterValidationErrors>({});
+  // Initialised to the upcoming request because the dashboard always starts
+  // with an upcoming-events load. The effect only calls executeRequest.
+  const [submittedRequest, setSubmittedRequest] =
+    useState<SubmittedRequest>({ type: "upcoming" });
 
-    runFetch(token, fetchIdRef, setFetchState);
+  // -------------------------------------------------------------------------
+  // startRequest — fires the API call and wires up the async callbacks.
+  //
+  // This function contains NO synchronous setState calls. It only reads
+  // fetchIdRef and calls setState inside the asynchronous .then() callbacks.
+  // This makes it safe to call from a useEffect body without triggering the
+  // react-hooks/set-state-in-effect lint rule.
+  //
+  // Callers that need to show a loading indicator synchronously (Apply Filters,
+  // Clear Filters, Retry) must call setFetchStatus({ status: "loading" })
+  // themselves before calling startRequest. The initial mount does not need
+  // to do this because fetchStatus is already initialised to "loading".
+  // -------------------------------------------------------------------------
+  const startRequest = useCallback(
+    (request: SubmittedRequest): void => {
+      const fetchId = ++fetchIdRef.current;
+
+      const promise =
+        request.type === "upcoming"
+          ? listUpcomingEvents(token)
+          : searchEvents(token, request.filters);
+
+      promise.then(
+        (data) => {
+          if (fetchIdRef.current !== fetchId) return;
+          setFetchStatus({ status: "success", events: data.events });
+        },
+        (err: unknown) => {
+          if (fetchIdRef.current !== fetchId) return;
+          const message =
+            err instanceof ApiError ? err.message : "Unable to retrieve events";
+          setFetchStatus({ status: "error", message });
+        }
+      );
+    },
+    [token]
+  );
+
+  // -------------------------------------------------------------------------
+  // Initial load
+  //
+  // Runs once when this component mounts (once per authenticated session,
+  // because EventsPage keys EventsDashboard by token). fetchStatus is already
+  // initialised to { status: "loading" }, so no setState call is needed here.
+  // startRequest contains no synchronous setState calls, satisfying the
+  // react-hooks/set-state-in-effect rule.
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    startRequest({ type: "upcoming" });
 
     return () => {
       fetchIdRef.current += 1;
     };
-  }, [token]);
-
-  const handleRetry = () => {
-    if (token) runFetch(token, fetchIdRef, setFetchState);
-  };
+  }, [startRequest]);
 
   // -------------------------------------------------------------------------
+  // Handlers
+  // -------------------------------------------------------------------------
+
+  function handleFieldChange(field: keyof FilterFormValues, value: string): void {
+    setDraftFilters((prev) => ({ ...prev, [field]: value }));
+    if (Object.keys(formErrors).length > 0) {
+      setFormErrors({});
+    }
+  }
+
+  function handleSubmit(): void {
+    const errors = validateFilters(draftFilters);
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+    setFormErrors({});
+
+    const filters = buildFilters(draftFilters);
+    const request: SubmittedRequest =
+      filters === null
+        ? { type: "upcoming" }
+        : { type: "search", filters };
+
+    setSubmittedRequest(request);
+    setFetchStatus({ status: "loading" });
+    startRequest(request);
+  }
+
+  function handleClear(): void {
+    setDraftFilters(EMPTY_FORM);
+    setFormErrors({});
+
+    const upcomingRequest: SubmittedRequest = { type: "upcoming" };
+    setSubmittedRequest(upcomingRequest);
+    setFetchStatus({ status: "loading" });
+    startRequest(upcomingRequest);
+  }
+
+  function handleRetry(): void {
+    setFetchStatus({ status: "loading" });
+    startRequest(submittedRequest);
+  }
+
+  // -------------------------------------------------------------------------
+  // Render helpers
+  // -------------------------------------------------------------------------
+
+  const filterPanel = (
+    <EventFilters
+      values={draftFilters}
+      errors={formErrors}
+      onChange={handleFieldChange}
+      onSubmit={handleSubmit}
+      onClear={handleClear}
+    />
+  );
+
   // Loading
-  // -------------------------------------------------------------------------
-  if (fetchState.status === "loading") {
+  if (fetchStatus.status === "loading") {
     return (
       <section className="space-y-6">
         <PageHeader />
+        {filterPanel}
         <div
           role="status"
           className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-xs"
@@ -230,13 +363,12 @@ export function EventsPage() {
     );
   }
 
-  // -------------------------------------------------------------------------
   // Error
-  // -------------------------------------------------------------------------
-  if (fetchState.status === "error") {
+  if (fetchStatus.status === "error") {
     return (
       <section className="space-y-6">
         <PageHeader />
+        {filterPanel}
         <div
           role="alert"
           className="rounded-2xl border border-red-200 bg-red-50 p-6 shadow-xs"
@@ -248,7 +380,7 @@ export function EventsPage() {
             />
             <div className="flex-1">
               <p className="text-sm font-semibold text-red-800">
-                {fetchState.message}
+                {fetchStatus.message}
               </p>
               <p className="mt-1 text-sm text-red-600">
                 Check your connection and try again.
@@ -270,36 +402,56 @@ export function EventsPage() {
     );
   }
 
-  // -------------------------------------------------------------------------
   // Success — empty
-  // -------------------------------------------------------------------------
-  if (fetchState.events.length === 0) {
+  if (fetchStatus.events.length === 0) {
+    const isSearch = submittedRequest?.type === "search";
     return (
       <section className="space-y-6">
         <PageHeader />
+        {filterPanel}
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
             <CalendarDays className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h2 className="text-base font-semibold text-slate-900">
-            Nothing scheduled yet
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            No upcoming events at the moment. Check back soon.
-          </p>
+          {isSearch ? (
+            <>
+              <h2 className="text-base font-semibold text-slate-900">
+                No results found
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Try adjusting your filters or clearing them to broaden your search.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-base font-semibold text-slate-900">
+                Nothing scheduled yet
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                No upcoming events at the moment. Check back soon.
+              </p>
+            </>
+          )}
         </div>
       </section>
     );
   }
 
-  // -------------------------------------------------------------------------
   // Success — events grid
-  // -------------------------------------------------------------------------
+  const count = fetchStatus.events.length;
+  const isSearch = submittedRequest?.type === "search";
+
   return (
     <section className="space-y-6">
       <PageHeader />
+      {filterPanel}
+      {isSearch && (
+        <p className="text-sm text-slate-500">
+          {count} {count === 1 ? "event" : "events"} found
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {fetchState.events.map((event) => (
+        {fetchStatus.events.map((event) => (
           <EventCard key={event.id} event={event} />
         ))}
       </div>
@@ -308,18 +460,19 @@ export function EventsPage() {
 }
 
 // ---------------------------------------------------------------------------
-// PageHeader — shared across all states
+// EventsPage — public export
+//
+// Reads the authenticated token and renders EventsDashboard keyed by it.
+// Changing the token causes React to unmount the old dashboard and mount a
+// fresh one, resetting all session-specific state through component identity.
 // ---------------------------------------------------------------------------
 
-function PageHeader() {
-  return (
-    <div>
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-        Upcoming Events
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Discover upcoming events and reserve your tickets.
-      </p>
-    </div>
-  );
+export function EventsPage() {
+  const { token } = useAuth();
+
+  if (!token) {
+    return null;
+  }
+
+  return <EventsDashboard key={token} token={token} />;
 }
