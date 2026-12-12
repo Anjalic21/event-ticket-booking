@@ -581,7 +581,9 @@ function EventsDashboard({ token }: EventsDashboardProps) {
             />
             <div className="flex-1">
               <p className="text-sm font-semibold text-red-800">
-                {fetchStatus.message}
+                {bookingSuccess
+                ? "Your booking was successful, but we could not refresh event availability. Retry to update the event list without making another booking."
+                : fetchStatus.message}
               </p>
               <p className="mt-1 text-sm text-red-600">
                 Check your connection and try again.
