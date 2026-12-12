@@ -1,3 +1,5 @@
+import { apiRequest } from "../api/client";
+
 import type {
   RegisterInput,
   RegisterResponse,
@@ -9,20 +11,34 @@ import type {
 export async function register(
   input: RegisterInput
 ): Promise<RegisterResponse> {
-  void input;
-  throw new Error("Not implemented");
+  return apiRequest<RegisterResponse>(
+    "/auth/register",
+    {
+      method: "POST",
+      body: input,
+    }
+  );
 }
 
 export async function login(
   input: LoginInput
 ): Promise<LoginResponse> {
-  void input;
-  throw new Error("Not implemented");
+  return apiRequest<LoginResponse>(
+    "/auth/login",
+    {
+      method: "POST",
+      body: input,
+    }
+  );
 }
 
 export async function getProfile(
   token: string
 ): Promise<ProfileResponse> {
-  void token;
-  throw new Error("Not implemented");
+  return apiRequest<ProfileResponse>(
+    "/auth/me",
+    {
+      token,
+    }
+  );
 }
