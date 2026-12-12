@@ -13,6 +13,8 @@ import { listUpcomingEvents, searchEvents } from "../events/events.api";
 import { ApiError } from "../api/client";
 import { EventFilters } from "./EventFilters";
 import BookingDialog from "../components/BookingDialog";
+import { bookEvent } from "../bookings/bookings.api";
+import { validateBooking } from "../bookings/bookingValidation";
 import {
   buildFilters,
   validateFilters,
@@ -219,6 +221,13 @@ interface EventsDashboardProps {
 function EventsDashboard({ token }: EventsDashboardProps) {
   // Race-safety counter — incremented before every new request and in cleanup
   const fetchIdRef = useRef(0);
+  const bookingLockRef = useRef(false);
+  const bookingOperationRef = useRef(0);
+
+  const [isBooking, setIsBooking] = useState(false);
+
+  const [bookingSuccess, setBookingSuccess] =
+    useState<string | null>(null);
 
   const [selectedEvent, setSelectedEvent] =
     useState<Event | null>(null);
@@ -288,6 +297,8 @@ function EventsDashboard({ token }: EventsDashboardProps) {
 
     return () => {
       fetchIdRef.current += 1;
+      bookingOperationRef.current += 1;
+      bookingLockRef.current = false;
     };
   }, [startRequest]);
 
@@ -296,6 +307,8 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   // -------------------------------------------------------------------------
 
   function handleOpenBooking(event: Event): void {
+    if (bookingLockRef.current) return;
+
     const eventTime = new Date(event.dateTime).getTime();
 
     if (
@@ -307,17 +320,91 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     }
 
     setBookingError(null);
+    setBookingSuccess(null);
     setSelectedEvent(event);
   }
 
   function handleCloseBooking(): void {
+    if (bookingLockRef.current) return;
+
     setSelectedEvent(null);
     setBookingError(null);
   }
 
-  function handleConfirmBooking(): void {
-    // API submission is implemented in Milestone 4.2.3B.
-    setBookingError("Booking submission is not connected yet.");
+  async function handleConfirmBooking(
+    ticketCount: number
+  ): Promise<void> {
+    if (!selectedEvent || bookingLockRef.current) {
+      return;
+    }
+
+    const event = selectedEvent;
+    const eventTime = new Date(event.dateTime).getTime();
+
+    if (
+      !Number.isFinite(eventTime) ||
+      eventTime <= Date.now()
+    ) {
+      setBookingError("This event has already started.");
+      return;
+    }
+
+    const validation = validateBooking(
+      String(ticketCount),
+      event.availableSeats,
+      event.ticketPrice
+    );
+
+    if (
+      validation.error !== null ||
+      validation.ticketCount === null
+    ) {
+      setBookingError(
+        validation.error ?? "Invalid ticket quantity."
+      );
+      return;
+    }
+
+    bookingLockRef.current = true;
+    const operationId = ++bookingOperationRef.current;
+
+    setIsBooking(true);
+    setBookingError(null);
+    setBookingSuccess(null);
+
+    try {
+      const response = await bookEvent(
+        token,
+        event.id,
+        { ticketCount: validation.ticketCount }
+      );
+
+      if (bookingOperationRef.current !== operationId) {
+        return;
+      }
+
+      setSelectedEvent(null);
+      setBookingSuccess(response.message);
+
+      setFetchStatus({ status: "loading" });
+      startRequest(submittedRequest);
+    } catch (err: unknown) {
+      if (bookingOperationRef.current !== operationId) {
+        return;
+      }
+
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to confirm booking. Please check your bookings before trying again.";
+
+      setBookingError(message);
+    } finally {
+      if (bookingOperationRef.current === operationId) {
+        bookingLockRef.current = false;
+        setIsBooking(false);
+      }
+    }
   }
 
   function handleFieldChange(field: keyof FilterFormValues, value: string): void {
@@ -328,6 +415,8 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   }
 
   function handleSubmit(): void {
+    if (bookingLockRef.current) return;
+
     const errors = validateFilters(draftFilters);
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -348,6 +437,8 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   }
 
   function handleClear(): void {
+    if (bookingLockRef.current) return;
+
     handleCloseBooking();
     setDraftFilters(EMPTY_FORM);
     setFormErrors({});
@@ -359,6 +450,8 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   }
 
   function handleRetry(): void {
+    if (bookingLockRef.current) return;
+
     setFetchStatus({ status: "loading" });
     startRequest(submittedRequest);
   }
@@ -377,11 +470,21 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     />
   );
 
+  const bookingNotice = bookingSuccess && (
+    <div
+      role="status"
+      className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
+    >
+      {bookingSuccess}
+    </div>
+  );
+
   // Loading
   if (fetchStatus.status === "loading") {
     return (
       <section className="space-y-6">
         <PageHeader />
+        {bookingNotice}
         {filterPanel}
         <div
           role="status"
@@ -404,6 +507,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     return (
       <section className="space-y-6">
         <PageHeader />
+        {bookingNotice}
         {filterPanel}
         <div
           role="alert"
@@ -444,6 +548,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     return (
       <section className="space-y-6">
         <PageHeader />
+        {bookingNotice}
         {filterPanel}
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -480,6 +585,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   return (
     <section className="space-y-6">
       <PageHeader />
+      {bookingNotice}
       {filterPanel}
       {isSearch && (
         <p className="text-sm text-slate-500">
@@ -500,7 +606,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
         <BookingDialog
           key={selectedEvent.id}
           event={selectedEvent}
-          isSubmitting={false}
+          isSubmitting={isBooking}
           error={bookingError}
           onClose={handleCloseBooking}
           onConfirm={handleConfirmBooking}
