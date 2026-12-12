@@ -367,10 +367,8 @@ describe("EventsPage", () => {
     ).toBeDisabled();
   });
 
-  // 16. Booking controls for available future events must be disabled
-  // placeholders until Milestone 4 implements real booking functionality.
-  // An enabled button that performs no action would be misleading.
-  it("renders the booking control as a disabled placeholder for available future events", async () => {
+  // 16. Available future events support ticket booking.
+  it("enables the booking control for available future events", async () => {
     mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
 
     renderEventsPage();
@@ -379,7 +377,7 @@ describe("EventsPage", () => {
 
     expect(
       screen.getByRole("button", { name: /book/i })
-    ).toBeDisabled();
+    ).toBeEnabled();
   });
 
   // 17. Correctly display zero-price events
@@ -490,5 +488,182 @@ describe("EventsPage", () => {
     await act(async () => {
       resolveAfterUnmount({ events: [eventA] });
     });
+  });
+});
+
+// ===========================================================================
+// Milestone 4.2.3A — Dashboard booking dialog integration
+// ===========================================================================
+
+describe("EventsPage — booking dialog integration", () => {
+  beforeEach(() => {
+    setAuth(TOKEN_A);
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventA, eventB, soldOutEvent, pastEvent],
+    });
+  });
+
+  it("does not display a booking dialog on initial load", async () => {
+    renderEventsPage();
+
+    await screen.findByText(eventA.name);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens the booking dialog for an available future event", async () => {
+    const user = userEvent.setup();
+
+    renderEventsPage();
+
+    await screen.findByText(eventA.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    expect(
+      await screen.findByRole("dialog")
+    ).toBeInTheDocument();
+  });
+
+  it("displays the details of the selected event", async () => {
+    const user = userEvent.setup();
+
+    renderEventsPage();
+
+    await screen.findByText(eventB.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*developer conference/i,
+      })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+
+    expect(dialog).toHaveTextContent(eventB.name);
+    expect(dialog).toHaveTextContent(eventB.venue);
+    expect(dialog).not.toHaveTextContent(eventA.name);
+  });
+
+  it("closes the booking dialog when Cancel is clicked", async () => {
+    const user = userEvent.setup();
+
+    renderEventsPage();
+
+    await screen.findByText(eventA.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    await screen.findByRole("dialog");
+
+    await user.click(
+      screen.getByRole("button", { name: /^cancel$/i })
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("allows another event to be selected after closing the dialog", async () => {
+    const user = userEvent.setup();
+
+    renderEventsPage();
+
+    await screen.findByText(eventA.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    await screen.findByRole("dialog");
+
+    await user.click(
+      screen.getByRole("button", { name: /^cancel$/i })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*developer conference/i,
+      })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+
+    expect(dialog).toHaveTextContent(eventB.name);
+    expect(dialog).not.toHaveTextContent(eventA.name);
+  });
+
+  it("does not open a booking dialog for a sold-out event", async () => {
+    const user = userEvent.setup();
+
+    renderEventsPage();
+
+    await screen.findByText(soldOutEvent.name);
+
+    const button = screen.getByRole("button", {
+      name: /book tickets.*championship finals/i,
+    });
+
+    expect(button).toBeDisabled();
+
+    await user.click(button);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not open a booking dialog for an event that has started", async () => {
+    const user = userEvent.setup();
+
+    renderEventsPage();
+
+    await screen.findByText(pastEvent.name);
+
+    const button = screen.getByRole("button", {
+      name: /book tickets.*art exhibition/i,
+    });
+
+    expect(button).toBeDisabled();
+
+    await user.click(button);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("clears the selected booking event when the session changes", async () => {
+    const user = userEvent.setup();
+
+    const { rerender } = renderEventsPage();
+
+    await screen.findByText(eventA.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    await screen.findByRole("dialog");
+
+    setAuth(TOKEN_B);
+
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventB],
+    });
+
+    rerender(<EventsPage />);
+
+    await screen.findByText(eventB.name);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText(eventA.name)).not.toBeInTheDocument();
   });
 });
