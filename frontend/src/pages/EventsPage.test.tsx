@@ -9,7 +9,9 @@ import {
 } from "vitest";
 
 import { EventsPage } from "./EventsPage";
-import { listUpcomingEvents } from "../events/events.api";
+import { listUpcomingEvents, searchEvents } from "../events/events.api";
+import { bookEvent } from "../bookings/bookings.api";
+import type { BookEventResponse } from "../types/booking";
 import { useAuth } from "../auth/useAuth";
 import { ApiError } from "../api/client";
 import type { AuthContextValue } from "../auth/auth.context";
@@ -17,6 +19,11 @@ import type { Event } from "../types/event";
 
 vi.mock("../events/events.api", () => ({
   listUpcomingEvents: vi.fn(),
+  searchEvents: vi.fn(),
+}));
+
+vi.mock("../bookings/bookings.api", () => ({
+  bookEvent: vi.fn(),
 }));
 
 vi.mock("../auth/useAuth", () => ({
@@ -24,6 +31,8 @@ vi.mock("../auth/useAuth", () => ({
 }));
 
 const mockListUpcomingEvents = vi.mocked(listUpcomingEvents);
+const mockSearchEvents = vi.mocked(searchEvents);
+const mockBookEvent = vi.mocked(bookEvent);
 const mockUseAuth = vi.mocked(useAuth);
 
 const TOKEN_A = "test-auth-token-a";
@@ -665,5 +674,286 @@ describe("EventsPage — booking dialog integration", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText(eventA.name)).not.toBeInTheDocument();
+  });
+});
+
+// ===========================================================================
+// Milestone 4.2.3B — Booking submission and inventory refresh
+// ===========================================================================
+
+describe("EventsPage — booking submission", () => {
+  const bookingResponse: BookEventResponse = {
+    message: "Tickets booked successfully",
+    booking: {
+      id: "booking-1",
+      userId: "user-1",
+      eventId: eventA.id,
+      ticketCount: 3,
+      totalPrice: "1499.97",
+      bookedAt: "2026-12-12T10:00:00.000Z",
+      status: "CONFIRMED",
+    },
+  };
+
+  beforeEach(() => {
+    setAuth(TOKEN_A);
+
+    mockListUpcomingEvents.mockReset();
+    mockSearchEvents.mockReset();
+    mockBookEvent.mockReset();
+
+    mockListUpcomingEvents.mockResolvedValue({
+      events: [eventA],
+    });
+
+    mockBookEvent.mockResolvedValue(bookingResponse);
+  });
+
+  async function openBooking() {
+    const user = userEvent.setup();
+
+    await screen.findByText(eventA.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    await screen.findByRole("dialog");
+
+    return user;
+  }
+
+  async function selectThreeTickets(
+    user: ReturnType<typeof userEvent.setup>
+  ) {
+    const quantity = screen.getByRole("textbox", {
+      name: /number of tickets/i,
+    });
+
+    await user.clear(quantity);
+    await user.type(quantity, "3");
+  }
+
+  function confirmationButton() {
+    return screen.getByRole("button", {
+      name: /^confirm booking$/i,
+    });
+  }
+
+  it("does not submit a booking when the dialog opens", async () => {
+    renderEventsPage();
+
+    await openBooking();
+
+    expect(mockBookEvent).not.toHaveBeenCalled();
+  });
+
+  it("does not submit a booking when the dialog is cancelled", async () => {
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(
+      screen.getByRole("button", { name: /^cancel$/i })
+    );
+
+    expect(mockBookEvent).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("submits the selected quantity with the authenticated token and event ID", async () => {
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    await waitFor(() => {
+      expect(mockBookEvent).toHaveBeenCalledExactlyOnceWith(
+        TOKEN_A,
+        eventA.id,
+        { ticketCount: 3 }
+      );
+    });
+  });
+
+  it("displays a pending state while booking is in progress", async () => {
+    mockBookEvent.mockReturnValue(new Promise(() => {}));
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /booking/i
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: /^booking\.\.\.$/i,
+      })
+    ).toBeDisabled();
+  });
+
+  it("prevents duplicate booking requests while submitting", async () => {
+    mockBookEvent.mockReturnValue(new Promise(() => {}));
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.dblClick(confirmationButton());
+
+    expect(mockBookEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the booking dialog after a successful booking", async () => {
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    await waitFor(() => {
+      expect(mockBookEvent).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("displays a success message after booking confirmation", async () => {
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Tickets booked successfully")
+    ).toBeInTheDocument();
+  });
+
+  it("refreshes upcoming events and displays updated seat availability", async () => {
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({
+        events: [eventA],
+      })
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 117 }],
+      });
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    await waitFor(() => {
+      expect(mockListUpcomingEvents).toHaveBeenCalledTimes(2);
+    });
+
+    expect(await screen.findByText("117")).toBeInTheDocument();
+
+    expect(screen.queryByText("120")).not.toBeInTheDocument();
+  });
+
+  it("disables booking when refreshed inventory is sold out", async () => {
+    mockListUpcomingEvents
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 3 }],
+      })
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 0 }],
+      });
+
+    renderEventsPage();
+
+    const user = await openBooking();
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    expect(
+      await screen.findByText("Sold Out")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    ).toBeDisabled();
+  });
+
+  it("refreshes the applied search instead of unapplied draft filters after booking", async () => {
+    mockSearchEvents
+      .mockResolvedValueOnce({
+        events: [eventA],
+      })
+      .mockResolvedValueOnce({
+        events: [{ ...eventA, availableSeats: 117 }],
+      });
+
+    renderEventsPage();
+
+    const user = userEvent.setup();
+
+    await screen.findByText(eventA.name);
+
+    const category = screen.getByRole("textbox", {
+      name: /^category$/i,
+    });
+
+    await user.type(category, "Music");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /apply filters/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledWith(
+        TOKEN_A,
+        { category: "Music" }
+      );
+    });
+
+    await screen.findByText(eventA.name);
+
+    await user.clear(category);
+    await user.type(category, "Technology");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /book tickets.*summer music festival/i,
+      })
+    );
+
+    await selectThreeTickets(user);
+    await user.click(confirmationButton());
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(2);
+    });
+
+    expect(mockSearchEvents).toHaveBeenLastCalledWith(
+      TOKEN_A,
+      { category: "Music" }
+    );
+
+    expect(mockListUpcomingEvents).toHaveBeenCalledTimes(1);
+
+    expect(await screen.findByText("117")).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", { name: /^category$/i })
+    ).toHaveValue("Technology");
   });
 });
