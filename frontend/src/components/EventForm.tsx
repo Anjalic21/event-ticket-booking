@@ -18,6 +18,7 @@ export interface EventFormProps {
   mode: "create" | "edit";
   initialValues?: EventFormValues;
   isSubmitting: boolean;
+  submissionDisabled?: boolean;
   submitError: string | null;
   onSubmit: (input: CreateEventInput) => void;
   onCancel: () => void;
@@ -98,6 +99,7 @@ export function EventForm({
   mode,
   initialValues,
   isSubmitting,
+  submissionDisabled = false,
   submitError,
   onSubmit,
   onCancel,
@@ -148,7 +150,7 @@ export function EventForm({
   ) {
     event.preventDefault();
 
-    if (isSubmitting) {
+    if (isSubmitting || submissionDisabled) {
       return;
     }
 
@@ -323,7 +325,7 @@ export function EventForm({
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || submissionDisabled}
           className="flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting && (
