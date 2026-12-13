@@ -17,12 +17,13 @@ import {
 
 import { BookingsPage } from "./BookingsPage";
 import { useAuth } from "../auth/useAuth";
-import { listMyBookings } from "../bookings/bookings.api";
+import { listMyBookings, cancelBooking } from "../bookings/bookings.api";
 import { ApiError } from "../api/client";
 
 import type {
   BookingWithEvent,
   MyBookingsResponse,
+  CancelBookingResponse,
 } from "../types/booking";
 
 vi.mock("../auth/useAuth", () => ({
@@ -425,5 +426,535 @@ describe("My Bookings page", () => {
     expect(mockListMyBookings).toHaveBeenLastCalledWith(
       TOKEN_B
     );
+  });
+});
+
+describe("My Bookings page — cancellation", () => {
+  const mockCancelBooking = vi.mocked(cancelBooking);
+
+  const cancellationResponse: CancelBookingResponse = {
+    message: "Booking cancelled successfully",
+    booking: {
+      id: confirmedBooking.id,
+      userId: confirmedBooking.userId,
+      eventId: confirmedBooking.eventId,
+      ticketCount: confirmedBooking.ticketCount,
+      totalPrice: confirmedBooking.totalPrice,
+      bookedAt: confirmedBooking.bookedAt,
+      status: "CANCELLED",
+    },
+  };
+
+  const updatedBooking: BookingWithEvent = {
+    ...confirmedBooking,
+    status: "CANCELLED",
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+
+    setAuth(TOKEN_A);
+
+    mockListMyBookings.mockResolvedValue({
+      bookings: [
+        confirmedBooking,
+        cancelledBooking,
+        pastBooking,
+      ],
+    });
+
+    mockCancelBooking.mockResolvedValue(
+      cancellationResponse
+    );
+  });
+
+  async function openCancellation() {
+    const user = userEvent.setup();
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+
+    await user.click(
+      within(card).getByRole("button", {
+        name: /cancel booking/i,
+      })
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /cancel booking/i,
+    });
+
+    return { user, dialog };
+  }
+
+  function confirmButton(dialog: HTMLElement) {
+    return within(dialog).getByRole("button", {
+      name: /^confirm cancellation$/i,
+    });
+  }
+
+  it("enables cancellation for confirmed upcoming bookings", async () => {
+    render(<BookingsPage />);
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+
+    expect(
+      within(card).getByRole("button", {
+        name: /cancel booking/i,
+      })
+    ).toBeEnabled();
+  });
+
+  it("does not offer cancellation for already cancelled bookings", async () => {
+    render(<BookingsPage />);
+
+    const card = await screen.findByRole("article", {
+      name: cancelledBooking.event.name,
+    });
+
+    expect(
+      within(card).queryByRole("button", {
+        name: /cancel booking/i,
+      })
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not offer cancellation for past events", async () => {
+    render(<BookingsPage />);
+
+    const card = await screen.findByRole("article", {
+      name: pastBooking.event.name,
+    });
+
+    expect(
+      within(card).queryByRole("button", {
+        name: /cancel booking/i,
+      })
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens a confirmation dialog with booking details", async () => {
+    render(<BookingsPage />);
+
+    const { dialog } = await openCancellation();
+
+    expect(dialog).toHaveAttribute(
+      "aria-modal",
+      "true"
+    );
+
+    expect(dialog).toHaveTextContent(
+      confirmedBooking.event.name
+    );
+
+    expect(dialog).toHaveTextContent(/3 tickets/i);
+
+    expect(mockCancelBooking).not.toHaveBeenCalled();
+  });
+
+  it("dismisses confirmation without cancelling the booking", async () => {
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /keep booking/i,
+      })
+    );
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(mockCancelBooking).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the confirmation dialog with Escape", async () => {
+    render(<BookingsPage />);
+
+    const { user } = await openCancellation();
+
+    await user.keyboard("{Escape}");
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(mockCancelBooking).not.toHaveBeenCalled();
+  });
+
+  it("submits cancellation using the current token and booking ID", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(mockCancelBooking).toHaveBeenCalledTimes(1);
+
+    expect(mockCancelBooking).toHaveBeenCalledWith(
+      TOKEN_A,
+      confirmedBooking.id
+    );
+  });
+
+  it("prevents duplicate cancellation submissions while pending", async () => {
+    mockCancelBooking.mockReturnValue(
+      new Promise<CancelBookingResponse>(() => {})
+    );
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.dblClick(confirmButton(dialog));
+
+    expect(mockCancelBooking).toHaveBeenCalledTimes(1);
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /cancelling/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /keep booking/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      within(dialog).getByRole("status")
+    ).toHaveTextContent(/cancelling/i);
+  });
+
+  it("does not dismiss the dialog while cancellation is pending", async () => {
+    mockCancelBooking.mockReturnValue(
+      new Promise<CancelBookingResponse>(() => {})
+    );
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+    await user.keyboard("{Escape}");
+
+    expect(dialog).toBeInTheDocument();
+
+    expect(mockCancelBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates booking status and displays cancellation success", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(
+      await screen.findByText(
+        "Booking cancelled successfully"
+      )
+    ).toBeInTheDocument();
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+
+    expect(
+      within(card).getByText(/^cancelled$/i)
+    ).toBeInTheDocument();
+
+    expect(
+      within(card).queryByRole("button", {
+        name: /cancel booking/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+  });
+
+  it("refreshes booking history after successful cancellation", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    await screen.findByText(
+      "Booking cancelled successfully"
+    );
+
+    expect(mockListMyBookings).toHaveBeenCalledTimes(2);
+
+    expect(mockListMyBookings).toHaveBeenLastCalledWith(
+      TOKEN_A
+    );
+
+    expect(mockCancelBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates summary counts after successful cancellation", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    await screen.findByText(
+      "Booking cancelled successfully"
+    );
+
+    const confirmedSummary =
+      screen.getByText("Confirmed bookings").parentElement!;
+
+    const cancelledSummary =
+      screen.getByText("Cancelled bookings").parentElement!;
+
+    expect(
+      within(confirmedSummary).getByText("0")
+    ).toBeInTheDocument();
+
+    expect(
+      within(cancelledSummary).getByText("1")
+    ).toBeInTheDocument();
+  });
+
+  it("preserves the original ticket quantity and price after cancellation", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    await screen.findByText(
+      "Booking cancelled successfully"
+    );
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+
+    expect(
+      within(card).getByText("3", { exact: true })
+    ).toBeInTheDocument();
+
+    expect(
+      within(card).getByText("1499.97")
+    ).toBeInTheDocument();
+  });
+
+  it("reconciles booking history after a cancellation conflict", async () => {
+    mockCancelBooking.mockRejectedValue(
+      new ApiError(409, "Booking is already cancelled")
+    );
+
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(
+      await screen.findByText("Booking is already cancelled")
+    ).toBeInTheDocument();
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+
+    expect(
+      within(card).getByText(/^cancelled$/i)
+    ).toBeInTheDocument();
+
+    expect(mockListMyBookings).toHaveBeenCalledTimes(2);
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [0, "Unable to connect to the server"],
+    [500, "Unable to cancel booking"],
+    [200, "Invalid response from the server"],
+  ])(
+    "handles uncertain cancellation outcome for API status %i",
+    async (status, message) => {
+      mockCancelBooking.mockRejectedValue(
+        new ApiError(status, message)
+      );
+
+      render(<BookingsPage />);
+
+      const { user, dialog } = await openCancellation();
+
+      await user.click(confirmButton(dialog));
+
+      expect(
+        await within(dialog).findByRole("alert")
+      ).toHaveTextContent(/outcome is uncertain/i);
+
+      expect(confirmButton(dialog)).toBeDisabled();
+
+      expect(
+        within(dialog).getByRole("button", {
+          name: /keep booking/i,
+        })
+      ).toBeEnabled();
+
+      await user.click(confirmButton(dialog));
+
+      expect(mockCancelBooking).toHaveBeenCalledTimes(1);
+
+      expect(
+        screen.queryByText("Booking cancelled successfully")
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it("preserves successful cancellation when history refresh fails", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to retrieve bookings")
+      );
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(
+      await screen.findByText(
+        "Booking cancelled successfully"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(
+        /cancellation was successful.*refresh/i
+      )
+    ).toBeInTheDocument();
+
+    expect(mockCancelBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores pending cancellation responses after a session change", async () => {
+    let resolveCancellation!: (
+      response: CancelBookingResponse
+    ) => void;
+
+    mockCancelBooking.mockReturnValue(
+      new Promise<CancelBookingResponse>((resolve) => {
+        resolveCancellation = resolve;
+      })
+    );
+
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [cancelledBooking],
+      });
+
+    const view = render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    setAuth(TOKEN_B);
+
+    view.rerender(<BookingsPage />);
+
+    await screen.findByRole("article", {
+      name: cancelledBooking.event.name,
+    });
+
+    await act(async () => {
+      resolveCancellation(cancellationResponse);
+    });
+
+    expect(
+      screen.queryByText("Booking cancelled successfully")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("article", {
+        name: confirmedBooking.event.name,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockListMyBookings).toHaveBeenCalledTimes(2);
+
+    expect(mockListMyBookings).toHaveBeenLastCalledWith(
+      TOKEN_B
+    );
+
+    expect(mockCancelBooking).toHaveBeenCalledTimes(1);
   });
 });
