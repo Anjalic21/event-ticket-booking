@@ -491,3 +491,52 @@ describe("Reusable edit mode", () => {
     ).toBeDisabled();
   });
 });
+
+describe("Event form submission protection", () => {
+  it("disables submission when confirmation is blocked", () => {
+    setup({
+      initialValues: validValues,
+      submissionDisabled: true,
+    });
+
+    expect(
+      screen.getByRole("button", {
+        name: /^create event$/i,
+      })
+    ).toBeDisabled();
+  });
+
+  it("blocks direct form submission when confirmation is disabled", () => {
+    const { props } = setup({
+      initialValues: validValues,
+      submissionDisabled: true,
+    });
+
+    fireEvent.submit(
+      screen.getByRole("form", {
+        name: /event form/i,
+      })
+    );
+
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("allows cancellation when submission is blocked", () => {
+    const { props } = setup({
+      initialValues: validValues,
+      submissionDisabled: true,
+    });
+
+    const cancelButton = screen.getByRole(
+      "button",
+      { name: /^cancel$/i }
+    );
+
+    expect(cancelButton).toBeEnabled();
+
+    fireEvent.click(cancelButton);
+
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
+});

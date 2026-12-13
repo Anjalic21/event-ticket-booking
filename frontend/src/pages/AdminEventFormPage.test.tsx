@@ -699,3 +699,166 @@ describe("Edit route compatibility", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });
+
+describe("Create Event submission safety regression", () => {
+  it.each([0, 408, 500])(
+    "disables another creation attempt after uncertain status %i",
+    async (status) => {
+      mockCreate.mockRejectedValueOnce(
+        new ApiError(
+          status,
+          "Unable to confirm event creation"
+        )
+      );
+
+      render(<TestApp />);
+
+      fillForm();
+      submit();
+
+      await screen.findByRole("alert");
+
+      expect(
+        screen.getByRole("button", {
+          name: /^create event$/i,
+        })
+      ).toBeDisabled();
+
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("disables retry after a malformed success response", async () => {
+    mockCreate.mockResolvedValueOnce(
+      {} as EventMutationResponse
+    );
+
+    render(<TestApp />);
+
+    fillForm();
+    submit();
+
+    await screen.findByRole("alert");
+
+    expect(
+      screen.getByRole("button", {
+        name: /^create event$/i,
+      })
+    ).toBeDisabled();
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks forced form submission after an uncertain outcome", async () => {
+    mockCreate.mockRejectedValueOnce(
+      new ApiError(
+        0,
+        "Unable to connect to the server"
+      )
+    );
+
+    render(<TestApp />);
+
+    fillForm();
+    submit();
+
+    await screen.findByRole("alert");
+
+    fireEvent.submit(
+      screen.getByRole("form", {
+        name: /event form/i,
+      })
+    );
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows returning to the dashboard after an uncertain outcome", async () => {
+    mockCreate.mockRejectedValueOnce(
+      new ApiError(
+        500,
+        "Unable to confirm event creation"
+      )
+    );
+
+    render(<TestApp />);
+
+    fillForm();
+    submit();
+
+    await screen.findByRole("alert");
+
+    const cancelButton = screen.getByRole(
+      "button",
+      { name: /^cancel$/i }
+    );
+
+    expect(cancelButton).toBeEnabled();
+
+    fireEvent.click(cancelButton);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: /manage events/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps submission available after a definite duplicate code rejection", async () => {
+    mockCreate.mockRejectedValueOnce(
+      new ApiError(
+        409,
+        "Event code already exists"
+      )
+    );
+
+    render(<TestApp />);
+
+    fillForm();
+    submit();
+
+    await screen.findByRole("alert");
+
+    expect(
+      screen.getByRole("button", {
+        name: /^create event$/i,
+      })
+    ).toBeEnabled();
+
+    expect(
+      screen.getByLabelText(/event code/i)
+    ).toBeEnabled();
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the page back link while creation is pending", async () => {
+    const pending =
+      deferred<EventMutationResponse>();
+
+    mockCreate.mockReturnValueOnce(
+      pending.promise
+    );
+
+    render(<TestApp />);
+
+    fillForm();
+    submit();
+
+    expect(
+      screen.queryByRole("link", {
+        name: /back to manage events/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByText(/back to manage events/i)
+    ).toHaveAttribute("aria-disabled", "true");
+
+    await act(async () => {
+      pending.resolve(response);
+    });
+  });
+});
