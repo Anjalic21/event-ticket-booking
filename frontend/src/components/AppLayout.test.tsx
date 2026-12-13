@@ -214,4 +214,38 @@ describe("AppLayout", () => {
       within(adminFooter).getByRole("link", { name: /manage events/i })
     ).toHaveAttribute("href", "/admin");
   });
+
+  it("renders a skip-to-main-content link targeting the main content landmark", () => {
+    renderLayout("/");
+
+    const skipLink = screen.getByRole("link", {
+      name: /skip to main content/i,
+    });
+    expect(skipLink).toHaveAttribute("href", "#main-content");
+
+    const main = screen.getByRole("main");
+    expect(main).toHaveAttribute("id", "main-content");
+    expect(main).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("truncates long user names and emails cleanly in the header user badge", () => {
+    const longName =
+      "Alexandria Maximiliana Longbottom-Fitzpatrick";
+    const longEmail =
+      "alexandria.maximiliana.longbottom@extremely-long-enterprise-domain.example.com";
+
+    setAuth({
+      user: {
+        ...regularUser,
+        name: longName,
+        email: longEmail,
+      },
+    });
+
+    renderLayout("/");
+
+    const header = screen.getByRole("banner");
+    expect(within(header).getByText(longName).className).toContain("truncate");
+    expect(within(header).getByText(longEmail).className).toContain("truncate");
+  });
 });

@@ -14,7 +14,7 @@ import { BrandLogo } from "./BrandLogo";
 import { Footer } from "./Footer";
 
 function navLinkClassName({ isActive }: { isActive: boolean }) {
-  return `inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 ${
+  return `inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 motion-reduce:transition-none ${
     isActive
       ? "bg-[#6D28D9]/10 font-semibold text-[var(--color-brand-primary)]"
       : "font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-light)] hover:text-[var(--color-text-primary)]"
@@ -22,7 +22,7 @@ function navLinkClassName({ isActive }: { isActive: boolean }) {
 }
 
 function mobileNavLinkClassName({ isActive }: { isActive: boolean }) {
-  return `flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] ${
+  return `flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] motion-reduce:transition-none ${
     isActive
       ? "bg-[#6D28D9]/10 font-semibold text-[var(--color-brand-primary)]"
       : "font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-surface-light)]"
@@ -38,6 +38,13 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-surface-light)] text-[var(--color-text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[var(--color-brand-primary)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-2 focus:outline-offset-2 focus:outline-white"
+      >
+        Skip to main content
+      </a>
+
       <header className="sticky top-0 z-20 border-b border-[var(--color-border-subtle)] bg-white/95 shadow-[0_1px_2px_rgba(16,13,28,0.04)] backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-6">
@@ -71,20 +78,20 @@ export function AppLayout() {
             </nav>
           </div>
 
-          <div className="hidden items-center gap-3 md:flex">
+          <div className="hidden min-w-0 items-center gap-3 md:flex">
             {user && (
-              <div className="flex items-center gap-2.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] py-1 pl-1.5 pr-3.5">
+              <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] py-1 pl-1.5 pr-3.5">
                 <span
                   aria-hidden="true"
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-brand-primary)] text-xs font-bold text-white"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-primary)] text-xs font-bold text-white"
                 >
                   {userInitial}
                 </span>
-                <div className="text-left leading-tight">
-                  <p className="text-xs font-semibold text-[var(--color-text-primary)]">
+                <div className="min-w-0 max-w-[160px] text-left leading-tight lg:max-w-[230px]">
+                  <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">
                     {user.name}
                   </p>
-                  <p className="text-[11px] text-[var(--color-text-secondary)]">
+                  <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
                     {user.email}
                   </p>
                 </div>
@@ -94,7 +101,7 @@ export function AppLayout() {
             <button
               type="button"
               onClick={logout}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border-subtle)] bg-white px-3.5 py-2 text-sm font-medium text-[var(--color-text-primary)] shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2"
+              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--color-border-subtle)] bg-white px-3.5 py-2 text-sm font-medium text-[var(--color-text-primary)] shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 motion-reduce:transition-none"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Log out</span>
@@ -197,7 +204,11 @@ export function AppLayout() {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 scroll-mt-20 px-4 py-8 outline-none sm:px-6 lg:px-8"
+      >
         <Outlet />
       </main>
 

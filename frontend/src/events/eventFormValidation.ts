@@ -44,6 +44,20 @@ function validateRequiredText(
   return undefined;
 }
 
+export function parseValidTicketPrice(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed || !PRICE_PATTERN.test(trimmed)) {
+    return null;
+  }
+
+  const price = Number(trimmed);
+  if (!Number.isFinite(price) || price > MAX_TICKET_PRICE) {
+    return null;
+  }
+
+  return price;
+}
+
 function validateTicketPrice(
   value: string
 ): string | undefined {
@@ -55,16 +69,25 @@ function validateTicketPrice(
     return "Enter a non-negative price with at most two decimal places.";
   }
 
-  const price = Number(value);
-
-  if (
-    !Number.isFinite(price) ||
-    price > MAX_TICKET_PRICE
-  ) {
+  if (parseValidTicketPrice(value) === null) {
     return `Ticket price must not exceed ${MAX_TICKET_PRICE}.`;
   }
 
   return undefined;
+}
+
+export function parseValidAvailableSeats(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed || !SEAT_PATTERN.test(trimmed)) {
+    return null;
+  }
+
+  const seats = Number(trimmed);
+  if (!Number.isSafeInteger(seats) || seats > MAX_AVAILABLE_SEATS) {
+    return null;
+  }
+
+  return seats;
 }
 
 function validateAvailableSeats(
@@ -78,22 +101,17 @@ function validateAvailableSeats(
     return "Available seats must be a non-negative whole number.";
   }
 
-  const seats = Number(value);
-
-  if (
-    !Number.isSafeInteger(seats) ||
-    seats > MAX_AVAILABLE_SEATS
-  ) {
+  if (parseValidAvailableSeats(value) === null) {
     return `Available seats must not exceed ${MAX_AVAILABLE_SEATS}.`;
   }
 
   return undefined;
 }
 
-function parseLocalDateTime(
+export function parseValidLocalDate(
   value: string
-): string | null {
-  const match = LOCAL_DATE_TIME_PATTERN.exec(value);
+): Date | null {
+  const match = LOCAL_DATE_TIME_PATTERN.exec(value.trim());
 
   if (!match) {
     return null;
@@ -133,7 +151,14 @@ function parseLocalDateTime(
     return null;
   }
 
-  return date.toISOString();
+  return date;
+}
+
+function parseLocalDateTime(
+  value: string
+): string | null {
+  const date = parseValidLocalDate(value);
+  return date ? date.toISOString() : null;
 }
 
 export function validateEventForm(

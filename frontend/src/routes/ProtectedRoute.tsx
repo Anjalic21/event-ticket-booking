@@ -15,7 +15,7 @@ export function ProtectedRoute() {
     return (
       <div
         role="status"
-        className="flex min-h-screen items-center justify-center text-slate-600"
+        className="flex min-h-screen items-center justify-center bg-[var(--color-surface-light)] text-sm font-medium text-[var(--color-text-secondary)]"
       >
         Loading...
       </div>

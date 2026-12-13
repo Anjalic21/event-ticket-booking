@@ -4,87 +4,15 @@ import { CalendarDays, MapPin, Sparkles } from "lucide-react";
 import { EventPoster } from "./EventPoster";
 import { StatusBadge } from "./StatusBadge";
 import { resolveEventVisuals } from "../events/eventVisuals";
-import type { EventFormValues } from "../events/eventFormValidation";
+import {
+  parseValidAvailableSeats,
+  parseValidLocalDate,
+  parseValidTicketPrice,
+  type EventFormValues,
+} from "../events/eventFormValidation";
 
 export interface EventFormPreviewProps {
   values: EventFormValues;
-}
-
-const LOCAL_DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
-const SEAT_PATTERN = /^\d+$/;
-const MAX_TICKET_PRICE = 9999999999.99;
-const MAX_AVAILABLE_SEATS = 2147483647;
-
-function parseValidDate(raw: string): Date | null {
-  const trimmed = raw.trim();
-  const match = LOCAL_DATE_TIME_PATTERN.exec(trimmed);
-  if (!match) {
-    return null;
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-
-  if (
-    year < 1 ||
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > 31 ||
-    hour > 23 ||
-    minute > 59
-  ) {
-    return null;
-  }
-
-  const date = new Date(0);
-  date.setFullYear(year, month - 1, day);
-  date.setHours(hour, minute, 0, 0);
-
-  if (
-    !Number.isFinite(date.getTime()) ||
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day ||
-    date.getHours() !== hour ||
-    date.getMinutes() !== minute
-  ) {
-    return null;
-  }
-
-  return date;
-}
-
-function parseValidPrice(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed || !PRICE_PATTERN.test(trimmed)) {
-    return null;
-  }
-
-  const numeric = Number(trimmed);
-  if (!Number.isFinite(numeric) || numeric > MAX_TICKET_PRICE) {
-    return null;
-  }
-
-  return numeric.toFixed(2);
-}
-
-function parseValidSeats(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed || !SEAT_PATTERN.test(trimmed)) {
-    return null;
-  }
-
-  const numeric = Number(trimmed);
-  if (!Number.isSafeInteger(numeric) || numeric > MAX_AVAILABLE_SEATS) {
-    return null;
-  }
-
-  return numeric;
 }
 
 export function EventFormPreview({ values }: EventFormPreviewProps) {
@@ -94,9 +22,11 @@ export function EventFormPreview({ values }: EventFormPreviewProps) {
   const eventName = values.name.trim() || "Untitled Event";
   const venue = values.venue.trim() || "Venue to be announced";
   const category = values.category.trim();
-  const parsedDate = parseValidDate(values.dateTime);
-  const formattedPrice = parseValidPrice(values.ticketPrice);
-  const validSeats = parseValidSeats(values.availableSeats);
+  const parsedDate = parseValidLocalDate(values.dateTime);
+  const parsedPrice = parseValidTicketPrice(values.ticketPrice);
+  const formattedPrice =
+    parsedPrice !== null ? parsedPrice.toFixed(2) : null;
+  const validSeats = parseValidAvailableSeats(values.availableSeats);
 
   const visuals = resolveEventVisuals(category);
   const CategoryIcon = visuals.icon;

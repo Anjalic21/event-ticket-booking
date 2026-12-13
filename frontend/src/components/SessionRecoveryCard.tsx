@@ -33,7 +33,7 @@ export function SessionRecoveryCard({
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 motion-reduce:transition-none"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>Retry</span>
@@ -42,7 +42,7 @@ export function SessionRecoveryCard({
           <button
             type="button"
             onClick={onSignInAgain}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--color-text-primary)] shadow-xs transition-colors hover:bg-[var(--color-surface-light)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2.5 text-sm font-medium text-[var(--color-text-primary)] shadow-xs transition-colors hover:bg-[var(--color-surface-light)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 motion-reduce:transition-none"
           >
             Sign in again
           </button>

@@ -683,7 +683,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
               <button
                 type="button"
                 onClick={handleRetry}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[var(--color-status-error)] px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--color-status-error)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 motion-reduce:transition-none"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 Retry

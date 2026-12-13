@@ -159,4 +159,36 @@ describe("EventFormPreview", () => {
       screen.queryByRole("button", { name: /book tickets/i })
     ).not.toBeInTheDocument();
   });
+
+  it("treats out-of-range numbers as unset while displaying valid zero values", () => {
+    const { rerender } = render(
+      <EventFormPreview
+        values={{
+          ...validMusicValues,
+          ticketPrice: "10000000000",
+          availableSeats: "2147483648",
+        }}
+      />
+    );
+
+    const preview = screen.getByRole("complementary", {
+      name: /live event preview/i,
+    });
+    expect(within(preview).getByText("Price not set")).toBeInTheDocument();
+    expect(within(preview).getByText("Seats not set")).toBeInTheDocument();
+
+    rerender(
+      <EventFormPreview
+        values={{
+          ...validMusicValues,
+          ticketPrice: "0",
+          availableSeats: "0",
+        }}
+      />
+    );
+
+    expect(within(preview).getByText("0.00")).toBeInTheDocument();
+    expect(within(preview).getByText("0")).toBeInTheDocument();
+    expect(within(preview).getByText("Sold Out")).toBeInTheDocument();
+  });
 });

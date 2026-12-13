@@ -31,7 +31,7 @@ export function NotFoundPage() {
         <div className="mt-6">
           <Link
             to={destination}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 motion-reduce:transition-none"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>{label}</span>

@@ -24,14 +24,14 @@ export function Footer({ isAdmin = false }: FooterProps) {
           >
             <RouterLink
               to="/"
-              className="text-[var(--color-text-muted-on-dark)] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)]"
+              className="text-[var(--color-text-muted-on-dark)] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] motion-reduce:transition-none"
             >
               Explore Events
             </RouterLink>
 
             <RouterLink
               to="/bookings"
-              className="text-[var(--color-text-muted-on-dark)] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)]"
+              className="text-[var(--color-text-muted-on-dark)] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] motion-reduce:transition-none"
             >
               My Bookings
             </RouterLink>
@@ -39,7 +39,7 @@ export function Footer({ isAdmin = false }: FooterProps) {
             {isAdmin && (
               <RouterLink
                 to="/admin"
-                className="text-[var(--color-text-muted-on-dark)] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)]"
+                className="text-[var(--color-text-muted-on-dark)] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] motion-reduce:transition-none"
               >
                 Manage Events
               </RouterLink>
