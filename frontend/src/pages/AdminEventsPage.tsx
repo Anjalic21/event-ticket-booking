@@ -1,7 +1,232 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, ShieldCheck } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  CalendarDays,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react";
 
-export function AdminEventsPage() {
+import { useAuth } from "../auth/useAuth";
+import { listUpcomingEvents } from "../events/events.api";
+import { ApiError } from "../api/client";
+import type { Event } from "../types/event";
+
+type FetchState =
+  | { status: "loading" }
+  | { status: "success"; events: Event[] }
+  | { status: "error"; message: string };
+
+function formatPrice(price: string): string {
+  return Number(price).toFixed(2);
+}
+
+function formatDateTime(dateTime: string): string {
+  return new Date(dateTime).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function EventSummary({ events }: { events: Event[] }) {
+  const availableSeats = events.reduce(
+    (total, event) => total + event.availableSeats,
+    0
+  );
+
+  const soldOutEvents = events.filter(
+    (event) => event.availableSeats === 0
+  ).length;
+
+  const statistics = [
+    { label: "Total events", value: events.length },
+    { label: "Available seats", value: availableSeats },
+    { label: "Sold out events", value: soldOutEvents },
+  ];
+
+  return (
+    <section
+      aria-label="Event summary"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+    >
+      {statistics.map((stat) => (
+        <div
+          key={stat.label}
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+        >
+          <p className="text-sm font-medium text-slate-600">
+            {stat.label}
+          </p>
+          <p className="mt-2 text-3xl font-bold text-slate-900">
+            {stat.value}
+          </p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function AdminEventCard({ event }: { event: Event }) {
+  const soldOut = event.availableSeats === 0;
+
+  return (
+    <article
+      aria-label={event.name}
+      className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="break-words text-xs font-medium text-slate-500">
+            {event.eventCode}
+          </p>
+
+          <h2 className="mt-1 break-words text-lg font-semibold text-slate-900">
+            {event.name}
+          </h2>
+
+          <p className="mt-2 inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
+            {event.category}
+          </p>
+        </div>
+
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            soldOut
+              ? "bg-red-50 text-red-700"
+              : "bg-emerald-50 text-emerald-700"
+          }`}
+        >
+          {soldOut ? "Sold out" : "Available"}
+        </span>
+      </div>
+
+      <div className="mt-5 space-y-3 text-sm text-slate-600">
+        <div className="flex items-start gap-2">
+          <MapPin
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span className="break-words">{event.venue}</span>
+        </div>
+
+        <div className="flex items-start gap-2">
+          <CalendarDays
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{formatDateTime(event.dateTime)}</span>
+        </div>
+      </div>
+
+      <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4">
+        <div className="min-w-0">
+          <dt className="text-xs text-slate-500">
+            Ticket price
+          </dt>
+          <dd className="mt-1 break-words font-semibold text-slate-900">
+            {formatPrice(event.ticketPrice)}
+          </dd>
+        </div>
+
+        <div className="min-w-0">
+          <dt className="text-xs text-slate-500">
+            Available seats
+          </dt>
+          <dd className="mt-1 break-words font-semibold text-slate-900">
+            {event.availableSeats}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-5 grid grid-cols-1 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-3">
+        <Link
+          to={`/admin/events/${encodeURIComponent(event.id)}/edit`}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 px-3 py-2.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+          Edit
+        </Link>
+
+        <button
+          type="button"
+          disabled
+          className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-400"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Add Seats
+        </button>
+
+        <button
+          type="button"
+          disabled
+          className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-400"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          Delete
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function AdminDashboard({ token }: { token: string }) {
+  const requestId = useRef(0);
+
+  const [fetchState, setFetchState] = useState<FetchState>({
+    status: "loading",
+  });
+
+  const loadEvents = useCallback(() => {
+    const currentRequest = ++requestId.current;
+
+    void listUpcomingEvents(token)
+      .then((response) => {
+        if (currentRequest !== requestId.current) {
+          return;
+        }
+
+        if (!Array.isArray(response?.events)) {
+          throw new Error("Invalid event response");
+        }
+
+        setFetchState({
+          status: "success",
+          events: response.events,
+        });
+      })
+      .catch((error: unknown) => {
+        if (currentRequest !== requestId.current) {
+          return;
+        }
+
+        setFetchState({
+          status: "error",
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "Unable to retrieve events. Please try again.",
+        });
+      });
+  }, [token]);
+
+  useEffect(() => {
+    loadEvents();
+
+    return () => {
+      requestId.current += 1;
+    };
+  }, [loadEvents]);
+
+  function handleRetry() {
+    setFetchState({ status: "loading" });
+    loadEvents();
+  }
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -9,6 +234,7 @@ export function AdminEventsPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Manage Events
           </h1>
+
           <p className="mt-1 text-sm text-slate-600">
             Create, edit, remove, and replenish seats for upcoming events.
           </p>
@@ -16,25 +242,84 @@ export function AdminEventsPage() {
 
         <Link
           to="/admin/events/new"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Create Event</span>
+          Create Event
         </Link>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-          <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+      {fetchState.status === "loading" && (
+        <div
+          role="status"
+          className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600"
+        >
+          Loading events...
         </div>
-        <h2 className="text-base font-semibold text-slate-900">
-          Administrator tools coming next
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Event management controls will be implemented in the administrator
-          milestone.
-        </p>
-      </div>
+      )}
+
+      {fetchState.status === "error" && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-5"
+        >
+          <p className="font-medium text-red-800">
+            {fetchState.message}
+          </p>
+
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="mt-3 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {fetchState.status === "success" && (
+        <>
+          <EventSummary events={fetchState.events} />
+
+          {fetchState.events.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <ShieldCheck
+                  className="h-6 w-6"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <h2 className="font-semibold text-slate-900">
+                No upcoming events
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-600">
+                Use Create Event to add your first upcoming event.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {fetchState.events.map((event) => (
+                <AdminEventCard
+                  key={event.id}
+                  event={event}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
+}
+
+export function AdminEventsPage() {
+  const { token } = useAuth();
+
+  if (!token) {
+    return null;
+  }
+
+  return <AdminDashboard key={token} token={token} />;
 }

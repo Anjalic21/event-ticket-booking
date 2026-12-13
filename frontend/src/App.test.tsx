@@ -164,6 +164,10 @@ describe("App routing and authentication integration", () => {
     sessionStorage.setItem(AUTH_TOKEN_KEY, "admin-token");
     fetchMock.mockResolvedValueOnce(Response.json({ user: adminUser }));
 
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ events: [] })
+    );
+
     const { unmount } = renderAppAt("/admin");
 
     await waitFor(() => {
