@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   beforeEach,
@@ -173,8 +173,13 @@ describe("EventsPage", () => {
 
     await screen.findByText("Summer Music Festival");
 
+    const card = screen
+      .getByText("Summer Music Festival")
+      .closest("article");
+    expect(card).not.toBeNull();
+
     expect(screen.getByText("MUSIC001")).toBeInTheDocument();
-    expect(screen.getByText("Music")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText("Music")).toBeInTheDocument();
     expect(screen.getByText("City Arena")).toBeInTheDocument();
   });
 
@@ -906,6 +911,12 @@ describe("EventsPage — booking submission", () => {
 
     await screen.findByText(eventA.name);
 
+    await user.click(
+      screen.getByRole("button", {
+        name: /advanced filters/i,
+      })
+    );
+
     const category = screen.getByRole("textbox", {
       name: /^category$/i,
     });
@@ -1150,6 +1161,12 @@ describe("EventsPage — booking submission", () => {
     const user = userEvent.setup();
 
     await screen.findByText(eventA.name);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /advanced filters/i,
+      })
+    );
 
     const category = screen.getByRole("textbox", {
       name: /^category$/i,

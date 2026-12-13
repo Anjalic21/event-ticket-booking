@@ -121,6 +121,13 @@ async function waitForInitialLoad() {
   );
 }
 
+async function openAdvancedFilters(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = screen.getByRole("button", { name: /advanced filters/i });
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    await user.click(toggle);
+  }
+}
+
 // ===========================================================================
 // 1. Filter controls
 // ===========================================================================
@@ -137,41 +144,65 @@ describe("EventsPage — filter controls", () => {
     expect(screen.getByRole("textbox", { name: /name/i })).toBeInTheDocument();
   });
 
-  it("renders an accessible Venue filter input", async () => {
+  it("keeps advanced filter inputs collapsed by default", async () => {
     renderEventsPage();
     await waitForInitialLoad();
+
+    expect(
+      screen.getByRole("button", { name: /advanced filters/i })
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("textbox", { name: /venue/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders an accessible Venue filter input", async () => {
+    const user = userEvent.setup();
+    renderEventsPage();
+    await waitForInitialLoad();
+    await openAdvancedFilters(user);
     expect(screen.getByRole("textbox", { name: /venue/i })).toBeInTheDocument();
   });
 
   it("renders an accessible Category filter input", async () => {
+    const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
     expect(
       screen.getByRole("textbox", { name: /category/i })
     ).toBeInTheDocument();
   });
 
   it("renders an accessible Start Date filter input", async () => {
+    const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
     expect(screen.getByLabelText(/start date/i)).toBeInTheDocument();
   });
 
   it("renders an accessible End Date filter input", async () => {
+    const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
     expect(screen.getByLabelText(/end date/i)).toBeInTheDocument();
   });
 
   it("renders an accessible Minimum Price filter input", async () => {
+    const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
     expect(screen.getByLabelText(/min(imum)? price/i)).toBeInTheDocument();
   });
 
   it("renders an accessible Maximum Price filter input", async () => {
+    const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
     expect(screen.getByLabelText(/max(imum)? price/i)).toBeInTheDocument();
   });
 
@@ -244,6 +275,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /venue/i }),
@@ -265,6 +297,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /category/i }),
@@ -286,6 +319,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByRole("textbox", { name: /name/i }), "Festival");
     await user.type(
@@ -362,6 +396,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "0");
     await user.type(screen.getByLabelText(/max(imum)? price/i), "0");
@@ -380,6 +415,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await screen.findByText("Summer Music Festival");
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /name/i }),
@@ -434,6 +470,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await screen.findByText("Summer Music Festival");
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /name/i }),
@@ -474,6 +511,7 @@ describe("EventsPage — search behaviour", () => {
 
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /category/i }),
@@ -516,6 +554,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/start date/i), "2040-06-15");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -539,6 +578,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/end date/i), "2040-06-15");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -562,6 +602,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/start date/i), "2040-06-01");
     await user.type(screen.getByLabelText(/end date/i), "2040-06-30");
@@ -580,6 +621,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/start date/i), "2040-06-15");
     await user.type(screen.getByLabelText(/end date/i), "2040-06-15");
@@ -598,6 +640,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/start date/i), "2040-06-30");
     await user.type(screen.getByLabelText(/end date/i), "2040-06-01");
@@ -613,6 +656,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     // Type a start date then clear it
     await user.type(screen.getByLabelText(/start date/i), "2040-06-15");
@@ -635,6 +679,7 @@ describe("EventsPage — date handling", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/start date/i), "2040-06-01");
     await user.type(screen.getByLabelText(/end date/i), "2040-06-30");
@@ -672,6 +717,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "100");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -688,6 +734,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/max(imum)? price/i), "999.99");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -704,6 +751,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "100");
     await user.type(screen.getByLabelText(/max(imum)? price/i), "500");
@@ -720,6 +768,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "0");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -734,6 +783,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "250");
     await user.type(screen.getByLabelText(/max(imum)? price/i), "250");
@@ -752,6 +802,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "abc");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -764,6 +815,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "1e3");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -776,6 +828,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "12abc");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -788,6 +841,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "1.2.3");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -802,6 +856,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "-10");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -814,6 +869,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/max(imum)? price/i), "-5");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -826,6 +882,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "500");
     await user.type(screen.getByLabelText(/max(imum)? price/i), "100");
@@ -841,6 +898,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "10.999");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -853,6 +911,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/max(imum)? price/i), "99.999");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -865,6 +924,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     // Backend max is 9999999999.99
     await user.type(
@@ -881,6 +941,7 @@ describe("EventsPage — price validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(screen.getByLabelText(/min(imum)? price/i), "-5");
     await user.click(screen.getByRole("button", { name: /apply filters/i }));
@@ -1332,6 +1393,7 @@ describe("EventsPage — text filter length validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     const maxVenue = "v".repeat(200);
     await user.type(screen.getByRole("textbox", { name: /venue/i }), maxVenue);
@@ -1349,6 +1411,7 @@ describe("EventsPage — text filter length validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /venue/i }),
@@ -1364,6 +1427,7 @@ describe("EventsPage — text filter length validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     const maxCategory = "c".repeat(100);
     await user.type(
@@ -1384,6 +1448,7 @@ describe("EventsPage — text filter length validation", () => {
     const user = userEvent.setup();
     renderEventsPage();
     await waitForInitialLoad();
+    await openAdvancedFilters(user);
 
     await user.type(
       screen.getByRole("textbox", { name: /category/i }),
