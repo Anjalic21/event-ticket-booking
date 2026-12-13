@@ -13,6 +13,7 @@ import { listUpcomingEvents, searchEvents } from "../events/events.api";
 import { ApiError } from "../api/client";
 import { EventFilters } from "./EventFilters";
 import BookingDialog from "../components/BookingDialog";
+import { HeroBanner } from "../components/HeroBanner";
 import { bookEvent } from "../bookings/bookings.api";
 import { validateBooking } from "../bookings/bookingValidation";
 import {
@@ -196,10 +197,13 @@ type FetchStatus =
 function PageHeader() {
   return (
     <div>
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-        Upcoming Events
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
+      <h2
+        id="discover-events-heading"
+        className="font-display text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl"
+      >
+        Discover Upcoming Events
+      </h2>
+      <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
         Discover upcoming events and reserve your tickets.
       </p>
     </div>
@@ -223,6 +227,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
   const fetchIdRef = useRef(0);
   const bookingLockRef = useRef(false);
   const bookingOperationRef = useRef(0);
+  const eventsSectionRef = useRef<HTMLElement>(null);
 
   const [isBooking, setIsBooking] = useState(false);
 
@@ -506,6 +511,25 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     startRequest(submittedRequest);
   }
 
+  function handleExploreEvents(): void {
+    const target = eventsSectionRef.current;
+    if (!target) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
+    }
+
+    target.focus({ preventScroll: true });
+  }
+
   // -------------------------------------------------------------------------
   // Render helpers
   // -------------------------------------------------------------------------
@@ -538,134 +562,121 @@ function EventsDashboard({ token }: EventsDashboardProps) {
     </div>
   );
 
-  // Loading
-  if (fetchStatus.status === "loading") {
-    return (
-      <section className="space-y-6">
-        <PageHeader />
-        {bookingNotice}
-        {bookingWarningNotice}
-        {filterPanel}
-        <div
-          role="status"
-          className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-xs"
-        >
-          <div className="flex flex-col items-center gap-3 text-slate-500">
-            <RefreshCw
-              className="h-6 w-6 animate-spin text-indigo-500"
-              aria-hidden="true"
-            />
-            <p className="text-sm font-medium">Loading events…</p>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  // Error
-  if (fetchStatus.status === "error") {
-    return (
-      <section className="space-y-6">
-        <PageHeader />
-        {bookingNotice}
-        {bookingWarningNotice}
-        {filterPanel}
-        <div
-          role="alert"
-          className="rounded-2xl border border-red-200 bg-red-50 p-6 shadow-xs"
-        >
-          <div className="flex items-start gap-3">
-            <AlertCircle
-              className="mt-0.5 h-5 w-5 shrink-0 text-red-500"
-              aria-hidden="true"
-            />
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-red-800">
-                {bookingSuccess
-                ? "Your booking was successful, but we could not refresh event availability. Retry to update the event list without making another booking."
-                : fetchStatus.message}
-              </p>
-              <p className="mt-1 text-sm text-red-600">
-                Check your connection and try again.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4">
-            <button
-              type="button"
-              onClick={handleRetry}
-              className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Retry
-            </button>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  // Success — empty
-  if (fetchStatus.events.length === 0) {
-    const isSearch = submittedRequest?.type === "search";
-    return (
-      <section className="space-y-6">
-        <PageHeader />
-        {bookingNotice}
-        {bookingWarningNotice}
-        {filterPanel}
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-            <CalendarDays className="h-6 w-6" aria-hidden="true" />
-          </div>
-          {isSearch ? (
-            <>
-              <h2 className="text-base font-semibold text-slate-900">
-                No results found
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Try adjusting your filters or clearing them to broaden your search.
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="text-base font-semibold text-slate-900">
-                Nothing scheduled yet
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                No upcoming events at the moment. Check back soon.
-              </p>
-            </>
-          )}
-        </div>
-      </section>
-    );
-  }
-
-  // Success — events grid
-  const count = fetchStatus.events.length;
+  const count =
+    fetchStatus.status === "success" ? fetchStatus.events.length : 0;
   const isSearch = submittedRequest?.type === "search";
 
   return (
-    <section className="space-y-6">
-      <PageHeader />
-      {bookingNotice}
-      {bookingWarningNotice}
-      {filterPanel}
-      {isSearch && (
-        <p className="text-sm text-slate-500">
-          {count} {count === 1 ? "event" : "events"} found
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {fetchStatus.events.map((event) => (
-          <EventCard
-            key={event.id}
-            event={event}
-            onBook={handleOpenBooking}
-          />
-        ))}
-      </div>
+    <div className="space-y-8">
+      <HeroBanner onExploreClick={handleExploreEvents} />
+
+      <section
+        id="discover-events"
+        ref={eventsSectionRef}
+        tabIndex={-1}
+        aria-labelledby="discover-events-heading"
+        className="scroll-mt-24 space-y-6 outline-none"
+      >
+        <PageHeader />
+        {bookingNotice}
+        {bookingWarningNotice}
+        {filterPanel}
+
+        {fetchStatus.status === "loading" && (
+          <div
+            role="status"
+            className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-12 shadow-xs"
+          >
+            <div className="flex flex-col items-center gap-3 text-slate-500">
+              <RefreshCw
+                className="h-6 w-6 animate-spin text-indigo-500"
+                aria-hidden="true"
+              />
+              <p className="text-sm font-medium">Loading events…</p>
+            </div>
+          </div>
+        )}
+
+        {fetchStatus.status === "error" && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50 p-6 shadow-xs"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle
+                className="mt-0.5 h-5 w-5 shrink-0 text-red-500"
+                aria-hidden="true"
+              />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-red-800">
+                  {bookingSuccess
+                    ? "Your booking was successful, but we could not refresh event availability. Retry to update the event list without making another booking."
+                    : fetchStatus.message}
+                </p>
+                <p className="mt-1 text-sm text-red-600">
+                  Check your connection and try again.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
+
+        {fetchStatus.status === "success" && count === 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <CalendarDays className="h-6 w-6" aria-hidden="true" />
+            </div>
+            {isSearch ? (
+              <>
+                <h2 className="text-base font-semibold text-slate-900">
+                  No results found
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Try adjusting your filters or clearing them to broaden your search.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Nothing scheduled yet
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  No upcoming events at the moment. Check back soon.
+                </p>
+              </>
+            )}
+          </div>
+        )}
+
+        {fetchStatus.status === "success" && count > 0 && (
+          <>
+            {isSearch && (
+              <p className="text-sm text-slate-500">
+                {count} {count === 1 ? "event" : "events"} found
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {fetchStatus.events.map((event) => (
+                <EventCard
+                  key={event.id}
+                  event={event}
+                  onBook={handleOpenBooking}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
 
       {selectedEvent && (
         <BookingDialog
@@ -678,7 +689,7 @@ function EventsDashboard({ token }: EventsDashboardProps) {
           onConfirm={handleConfirmBooking}
         />
       )}
-    </section>
+    </div>
   );
 }
 

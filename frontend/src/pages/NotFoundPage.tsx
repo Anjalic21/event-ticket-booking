@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
-import { ArrowLeft, Ticket } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
+import { BrandLogo } from "../components/BrandLogo";
 
 export function NotFoundPage() {
   const { isAuthenticated } = useAuth();
@@ -9,28 +10,28 @@ export function NotFoundPage() {
   const label = isAuthenticated ? "Back to Events" : "Back to Sign in";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6">
-      <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-          <Ticket className="h-6 w-6" aria-hidden="true" />
+    <main className="flex min-h-screen items-center justify-center bg-[var(--color-surface-light)] px-4 py-12 sm:px-6">
+      <section className="w-full max-w-md rounded-2xl border border-[var(--color-border-subtle)] bg-white p-8 text-center shadow-[var(--shadow-card)]">
+        <div className="mb-6 flex justify-center">
+          <BrandLogo tone="light" size="md" />
         </div>
 
-        <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">
+        <p className="inline-flex rounded-full bg-[#6D28D9]/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-[var(--color-brand-primary)]">
           404
         </p>
 
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
           Page not found
         </h1>
 
-        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+        <p className="mt-3 text-sm leading-relaxed text-[var(--color-text-secondary)]">
           The page you requested could not be found or may have moved.
         </p>
 
         <div className="mt-6">
           <Link
             to={destination}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>{label}</span>

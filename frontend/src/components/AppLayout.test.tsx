@@ -65,7 +65,8 @@ describe("AppLayout", () => {
   it("renders branding, primary navigation links, user details, logout button, and child outlet", () => {
     renderLayout("/");
 
-    expect(screen.getByText("Eventora")).toBeInTheDocument();
+    const header = screen.getByRole("banner");
+    expect(within(header).getByText("Eventora")).toBeInTheDocument();
 
     const primaryNav = screen.getByRole("navigation", {
       name: /primary navigation/i,
@@ -188,5 +189,29 @@ describe("AppLayout", () => {
     expect(
       screen.queryByRole("navigation", { name: /mobile navigation/i })
     ).not.toBeInTheDocument();
+  });
+
+  it("renders the Eventora footer with role-appropriate navigation", () => {
+    setAuth({ user: regularUser });
+    const { unmount } = renderLayout("/");
+
+    const regularFooter = screen.getByRole("contentinfo");
+    expect(within(regularFooter).getByText("Eventora")).toBeInTheDocument();
+    expect(
+      within(regularFooter).getByRole("link", { name: /explore events/i })
+    ).toHaveAttribute("href", "/");
+    expect(
+      within(regularFooter).queryByRole("link", { name: /manage events/i })
+    ).not.toBeInTheDocument();
+
+    unmount();
+
+    setAuth({ user: adminUser });
+    renderLayout("/");
+
+    const adminFooter = screen.getByRole("contentinfo");
+    expect(
+      within(adminFooter).getByRole("link", { name: /manage events/i })
+    ).toHaveAttribute("href", "/admin");
   });
 });

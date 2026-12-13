@@ -1452,4 +1452,30 @@ describe("EventsPage — booking submission", () => {
     expect(mockBookEvent).toHaveBeenCalledTimes(1);
   });
 
+  it("renders the cinematic hero banner above the discovery section and scrolls to upcoming events on Explore Events click", async () => {
+    const user = userEvent.setup();
+    mockListUpcomingEvents.mockResolvedValue({ events: [eventA] });
+
+    render(<EventsPage />);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Life is better live." })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Discover Upcoming Events" })
+    ).toBeInTheDocument();
+
+    const discoverySection = document.getElementById("discover-events");
+    expect(discoverySection).toBeInTheDocument();
+
+    const scrollSpy = vi.fn();
+    if (discoverySection) {
+      discoverySection.scrollIntoView = scrollSpy;
+    }
+
+    await user.click(screen.getByRole("link", { name: /explore events/i }));
+
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    expect(discoverySection).toHaveFocus();
+  });
 });
