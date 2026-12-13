@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { validateBooking } from "../bookings/bookingValidation";
+import { EventPoster } from "./EventPoster";
+import { resolveEventVisuals } from "../events/eventVisuals";
 import type { Event } from "../types/event";
 
 export interface BookingDialogProps {
@@ -248,74 +250,111 @@ export default function BookingDialog({
     minute: "2-digit",
   });
 
+  const visuals = resolveEventVisuals(event.category);
+  const CategoryIcon = visuals.icon;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#100D1C]/65 p-4 backdrop-blur-sm">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl outline-none sm:p-7"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-border-subtle)] bg-white p-5 shadow-2xl outline-none sm:p-7"
       >
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <h2
-            id={titleId}
-            className="text-xl font-bold text-slate-900"
-          >
-            Book Tickets
-          </h2>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2
+              id={titleId}
+              className="font-display text-xl font-bold text-[var(--color-text-primary)]"
+            >
+              Book Tickets
+            </h2>
+          </div>
 
           <button
             type="button"
             aria-label="Close booking dialog"
             disabled={isSubmitting}
             onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-light)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
           >
-            <X size={22} aria-hidden="true" />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <section className="mb-6 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <h3 className="break-words text-lg font-semibold text-slate-900">
+        <EventPoster
+          category={event.category}
+          decorative
+          aspectRatio="wide"
+          loading="eager"
+          className="mb-4 max-h-32 w-full rounded-xl sm:max-h-36"
+        >
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex max-w-[65%] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold shadow-xs ${visuals.badgeClassName}`}
+            >
+              <CategoryIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{event.category}</span>
+            </span>
+
+            <span className="rounded-full bg-[#100D1C]/75 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white backdrop-blur-xs">
+              {event.eventCode}
+            </span>
+          </div>
+        </EventPoster>
+
+        <section className="mb-5 space-y-2.5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] p-4">
+          <h3 className="font-display break-words text-lg font-bold text-[var(--color-text-primary)]">
             {event.name}
           </h3>
 
-          <div className="flex items-center gap-2 text-sm text-slate-600">
-            <MapPin size={17} aria-hidden="true" />
-            <span>{event.venue}</span>
+          <div className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
+            <MapPin
+              size={16}
+              className="mt-0.5 shrink-0 text-[var(--color-brand-secondary)]"
+              aria-hidden="true"
+            />
+            <span className="break-words">{event.venue}</span>
           </div>
 
-          <div className="flex items-center gap-2 text-sm text-slate-600">
+          <div className="flex items-start gap-2 text-sm text-[var(--color-text-secondary)]">
             <CalendarDays
-              size={17}
+              size={16}
+              className="mt-0.5 shrink-0 text-[var(--color-brand-secondary)]"
               aria-hidden="true"
             />
             <span>{formattedDate}</span>
           </div>
 
-          <div className="flex items-center gap-2 text-sm text-slate-600">
-            <Ticket size={17} aria-hidden="true" />
-            <span>
-              {event.availableSeats} seats available
-            </span>
-          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-2.5 text-sm">
+            <div className="flex items-center gap-1.5 text-[var(--color-text-secondary)]">
+              <Ticket
+                size={16}
+                className="shrink-0 text-[var(--color-brand-primary)]"
+                aria-hidden="true"
+              />
+              <span className="tabular-nums font-medium">
+                {event.availableSeats} seats available
+              </span>
+            </div>
 
-          <p className="text-sm font-medium text-slate-700">
-            Price per ticket: {unitPrice ?? "Unavailable"}
-          </p>
+            <p className="font-semibold text-[var(--color-text-primary)] tabular-nums">
+              Price per ticket: {unitPrice ?? "Unavailable"}
+            </p>
+          </div>
         </section>
 
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="space-y-5"
+          className="space-y-4"
         >
           <div>
             <label
               htmlFor={quantityId}
-              className="mb-2 block text-sm font-semibold text-slate-700"
+              className="mb-2 block text-sm font-semibold text-[var(--color-text-primary)]"
             >
               Number of tickets
             </label>
@@ -330,9 +369,9 @@ export default function BookingDialog({
                   numericQuantity <= 1
                 }
                 onClick={() => changeQuantity(-1)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
               >
-                <Minus size={20} aria-hidden="true" />
+                <Minus size={18} aria-hidden="true" />
               </button>
 
               <input
@@ -350,7 +389,7 @@ export default function BookingDialog({
                 onChange={(inputEvent) =>
                   setQuantity(inputEvent.target.value)
                 }
-                className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-center font-semibold text-slate-900 focus:border-indigo-600 focus:outline-2 focus:outline-indigo-600 disabled:bg-slate-100"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] px-3 text-center font-display text-base font-bold text-[var(--color-text-primary)] tabular-nums focus:border-[var(--color-brand-secondary)] focus:bg-white focus:outline-2 focus:outline-[var(--color-brand-secondary)] disabled:bg-slate-100"
               />
 
               <button
@@ -363,9 +402,9 @@ export default function BookingDialog({
                     event.availableSeats
                 }
                 onClick={() => changeQuantity(1)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
               >
-                <Plus size={20} aria-hidden="true" />
+                <Plus size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -373,22 +412,22 @@ export default function BookingDialog({
               <p
                 id={errorId}
                 role="alert"
-                className="mt-2 text-sm text-red-700"
+                className="mt-2 text-sm font-medium text-[var(--color-status-error)]"
               >
                 {validationError}
               </p>
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
-            <span className="font-medium text-slate-700">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#6D28D9]/20 bg-[#6D28D9]/5 px-4 py-3.5">
+            <span className="text-sm font-semibold text-[var(--color-text-primary)]">
               Total price
             </span>
 
             <span
               data-testid="booking-total"
               aria-live="polite"
-              className="break-all text-xl font-bold text-indigo-700"
+              className="break-all font-display text-2xl font-extrabold text-[var(--color-brand-primary)] tabular-nums"
             >
               {validation.totalPrice ?? "—"}
             </span>
@@ -397,7 +436,7 @@ export default function BookingDialog({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
               {error}
             </div>
@@ -406,18 +445,18 @@ export default function BookingDialog({
           {isSubmitting && (
             <p
               role="status"
-              className="text-sm font-medium text-indigo-700"
+              className="text-sm font-medium text-[var(--color-brand-primary)]"
             >
               Booking your tickets. Please wait...
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={onClose}
-              className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+              className="min-h-[44px] rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-50 motion-reduce:transition-none"
             >
               Cancel
             </button>
@@ -425,7 +464,7 @@ export default function BookingDialog({
             <button
               type="submit"
               disabled={!canConfirm}
-              className="rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] rounded-xl bg-[var(--color-brand-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
             >
               {isSubmitting
                 ? "Booking..."

@@ -428,5 +428,15 @@ describe("BookingDialog", () => {
 
       expect(quantityInput()).toHaveFocus();
     });
+
+    it("renders the category event poster decoratively inside the booking dialog", () => {
+      setup();
+
+      const dialog = screen.getByRole("dialog", { name: /book tickets/i });
+      const poster = dialog.querySelector("img");
+      expect(poster).toBeInTheDocument();
+      expect(poster).toHaveAttribute("alt", "");
+      expect(poster).toHaveAttribute("aria-hidden", "true");
+    });
   });
 });

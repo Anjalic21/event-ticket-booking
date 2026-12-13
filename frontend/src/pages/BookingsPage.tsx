@@ -6,9 +6,12 @@ import {
 } from "react";
 
 import {
-  CalendarDays,
-  MapPin,
+  AlertCircle,
+  CheckCircle2,
+  RefreshCw,
+  Ticket,
   TicketCheck,
+  XCircle,
 } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
@@ -19,6 +22,9 @@ import {
 } from "../bookings/bookings.api";
 
 import CancelBookingDialog from "../components/CancelBookingDialog";
+import { DigitalTicket } from "../components/DigitalTicket";
+import { getCancellationEligibility } from "../bookings/cancellationEligibility";
+import { RouterLink } from "../components/RouterLink";
 
 import type {
   BookingWithEvent,
@@ -29,174 +35,57 @@ type FetchStatus =
   | { type: "error"; message: string }
   | { type: "success"; bookings: BookingWithEvent[] };
 
-function formatPrice(price: string): string {
-  const value = Number(price);
-
-  return Number.isFinite(value)
-    ? value.toFixed(2)
-    : price;
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-
-  if (!Number.isFinite(date.getTime())) {
-    return "Date unavailable";
-  }
-
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function getCancellationEligibility(
-  booking: BookingWithEvent,
-  currentTime: number
-): string {
-  if (booking.status === "CANCELLED") {
-    return "Booking already cancelled";
-  }
-
-  const eventTime = new Date(
-    booking.event.dateTime
-  ).getTime();
-
-  if (!Number.isFinite(eventTime)) {
-    return "Cancellation unavailable";
-  }
-
-  if (eventTime <= currentTime) {
-    return "Event has already started";
-  }
-
-  return "Eligible for cancellation";
-}
-
-interface BookingCardProps {
-  booking: BookingWithEvent;
-  currentTime: number;
-  cancellationDisabled: boolean;
-  onCancel: (booking: BookingWithEvent) => void;
-}
-
-function BookingCard({
-  booking,
-  currentTime,
-  cancellationDisabled,
-  onCancel,
-}: BookingCardProps) {
-  const isCancelled =
-    booking.status === "CANCELLED";
-
-  const eligibility =
-    getCancellationEligibility(
-      booking,
-      currentTime
-    );
-
+function BookingsSkeletonWallet() {
   return (
-    <article
-      aria-label={booking.event.name}
-      className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>{booking.event.category}</span>
-            <span aria-hidden="true">·</span>
-            <span className="break-all">
-              {booking.event.eventCode}
-            </span>
-          </div>
-
-          <h2 className="break-words text-lg font-semibold text-slate-900">
-            {booking.event.name}
-          </h2>
-        </div>
-
+    <div className="space-y-6">
+      <div
+        role="status"
+        className="flex items-center gap-2 text-sm font-medium text-[var(--color-text-secondary)]"
+      >
         <span
-          className={
-            isCancelled
-              ? "rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600"
-              : "rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700"
-          }
-        >
-          {isCancelled ? "Cancelled" : "Confirmed"}
-        </span>
+          aria-hidden="true"
+          className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--color-brand-primary)] motion-reduce:animate-none"
+        />
+        <span>Loading your bookings...</span>
       </div>
 
-      <div className="mt-4 space-y-3 text-sm text-slate-600">
-        <div className="flex items-start gap-2">
-          <MapPin
-            className="mt-0.5 h-4 w-4 shrink-0"
-            aria-hidden="true"
-          />
-
-          <span className="break-words">
-            {booking.event.venue}
-          </span>
-        </div>
-
-        <div className="flex items-start gap-2">
-          <CalendarDays
-            className="mt-0.5 h-4 w-4 shrink-0"
-            aria-hidden="true"
-          />
-
-          <span>
-            {formatDateTime(booking.event.dateTime)}
-          </span>
-        </div>
+      <div aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {Array.from({ length: 3 }, (_, index) => (
+          <div
+            key={index}
+            className="flex items-center justify-between rounded-2xl border border-[var(--color-border-subtle)] bg-white p-5 shadow-[var(--shadow-card)]"
+          >
+            <div className="space-y-2.5">
+              <div className="h-3.5 w-28 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+              <div className="h-7 w-12 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+            </div>
+            <div className="h-11 w-11 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" />
+          </div>
+        ))}
       </div>
 
-      <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
-        <div>
-          <dt className="text-xs text-slate-500">
-            Tickets booked
-          </dt>
-
-          <dd className="mt-1 text-lg font-semibold text-slate-900">
-            {booking.ticketCount}
-          </dd>
-        </div>
-
-        <div className="min-w-0">
-          <dt className="text-xs text-slate-500">
-            Total price
-          </dt>
-
-          <dd className="mt-1 break-words text-lg font-semibold text-slate-900">
-            {formatPrice(booking.totalPrice)}
-          </dd>
-        </div>
-      </dl>
-
-      <p className="mt-4 text-xs text-slate-500">
-        Booked on {formatDateTime(booking.bookedAt)}
-      </p>
-
-      <div className="mt-auto pt-5">
-        <p className="rounded-lg bg-slate-50 px-3 py-3 text-center text-sm text-slate-600">
-          {eligibility}
-        </p>
-
-        {booking.status === "CONFIRMED" &&
-          eligibility === "Eligible for cancellation" && (
-            <button
-              type="button"
-              disabled={cancellationDisabled}
-              onClick={() => onCancel(booking)}
-              className="mt-3 w-full rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 disabled:opacity-50"
-            >
-              Cancel Booking
-            </button>
-          )}
+      <div aria-hidden="true" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div
+            key={index}
+            className="flex flex-col overflow-hidden rounded-2xl border border-[var(--color-border-subtle)] bg-white shadow-[var(--shadow-card)] sm:flex-row"
+          >
+            <div className="aspect-[3/2] w-full animate-pulse bg-slate-200 motion-reduce:animate-none sm:aspect-auto sm:min-h-[260px] sm:w-44 md:w-48" />
+            <div className="flex flex-1 flex-col gap-3 p-5 sm:p-6">
+              <div className="h-3 w-20 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+              <div className="h-5 w-3/4 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+              <div className="h-3.5 w-1/2 animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none" />
+              <div className="mt-4 border-t-2 border-dashed border-slate-100 pt-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="h-8 w-16 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+                  <div className="h-8 w-24 animate-pulse rounded-md bg-slate-200 motion-reduce:animate-none" />
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -464,94 +353,125 @@ function BookingsDashboard({
   }
 
   return (
-    <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+    <section className="space-y-8">
+      <header className="space-y-1.5">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--color-brand-primary)]">
+          YOUR EXPERIENCES
+        </p>
+
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-[var(--color-text-primary)] sm:text-4xl">
           My Bookings
         </h1>
 
-        <p className="mt-1 text-sm text-slate-600">
-          Review your ticket reservations and manage upcoming bookings.
+        <p className="text-sm text-[var(--color-text-secondary)] sm:text-base">
+          Your next unforgettable moments, all in one place.
         </p>
-      </div>
+      </header>
 
       {cancellationSuccess && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
+          className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
         >
-          {cancellationSuccess}
+          <CheckCircle2
+            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-status-success)]"
+            aria-hidden="true"
+          />
+          <span>{cancellationSuccess}</span>
         </div>
       )}
 
       {cancellationWarning && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800"
         >
-          {cancellationWarning}
+          <AlertCircle
+            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-status-warning)]"
+            aria-hidden="true"
+          />
+          <span>{cancellationWarning}</span>
         </div>
       )}
 
-      {fetchStatus.type === "loading" && (
-        <div
-          role="status"
-          className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600"
-        >
-          Loading your bookings...
-        </div>
-      )}
+      {fetchStatus.type === "loading" && <BookingsSkeletonWallet />}
 
       {fetchStatus.type === "error" && (
-        <div className="rounded-2xl border border-red-200 bg-white p-6 text-center">
-          <p
-            role="alert"
-            className="text-sm font-medium text-red-700"
-          >
-            {cancellationSuccess
-              ? "Your cancellation was successful, but we could not refresh booking history. Retry to update your bookings."
-              : fetchStatus.message}
-          </p>
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertCircle
+              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-status-error)]"
+              aria-hidden="true"
+            />
+            <div className="flex-1">
+              <p
+                role="alert"
+                className="text-sm font-semibold text-red-800"
+              >
+                {cancellationSuccess
+                  ? "Your cancellation was successful, but we could not refresh booking history. Retry to update your bookings."
+                  : fetchStatus.message}
+              </p>
+              <p className="mt-1 text-sm text-red-600">
+                Check your connection and try again.
+              </p>
+            </div>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            Retry
-          </button>
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] motion-reduce:transition-none"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          </div>
         </div>
       )}
 
       {fetchStatus.type === "success" &&
         fetchStatus.bookings.length === 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="rounded-2xl border border-[var(--color-border-subtle)] bg-white p-10 text-center shadow-[var(--shadow-card)]">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#6D28D9]/10 text-[var(--color-brand-primary)]">
               <TicketCheck
-                className="h-6 w-6"
+                className="h-7 w-7"
                 aria-hidden="true"
               />
             </div>
 
-            <h2 className="font-semibold text-slate-900">
+            <h2 className="font-display text-lg font-bold text-[var(--color-text-primary)]">
               No bookings yet
             </h2>
 
-            <p className="mt-2 text-sm text-slate-600">
-              Explore upcoming events and book tickets to see your reservations here.
+            <p className="mx-auto mt-2 max-w-md text-sm text-[var(--color-text-secondary)]">
+              Explore upcoming events and book tickets to fill your digital ticket wallet.
             </p>
+
+            <div className="mt-6">
+              <RouterLink
+                to="/"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] motion-reduce:transition-none"
+              >
+                <Ticket className="h-4 w-4" aria-hidden="true" />
+                <span>Explore Events</span>
+              </RouterLink>
+            </div>
           </div>
         )}
 
       {fetchStatus.type === "success" &&
         fetchStatus.bookings.length > 0 && (
           <>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {[
                 {
                   label: "Total bookings",
                   count: fetchStatus.bookings.length,
-                  color: "text-slate-900",
+                  color: "text-[var(--color-text-primary)]",
+                  Icon: Ticket,
+                  iconWrapClass: "bg-[#6D28D9]/10 text-[var(--color-brand-primary)]",
                 },
                 {
                   label: "Confirmed bookings",
@@ -559,7 +479,9 @@ function BookingsDashboard({
                     (booking) =>
                       booking.status === "CONFIRMED"
                   ).length,
-                  color: "text-emerald-700",
+                  color: "text-[var(--color-status-success)]",
+                  Icon: CheckCircle2,
+                  iconWrapClass: "bg-emerald-50 text-[var(--color-status-success)]",
                 },
                 {
                   label: "Cancelled bookings",
@@ -567,29 +489,44 @@ function BookingsDashboard({
                     (booking) =>
                       booking.status === "CANCELLED"
                   ).length,
-                  color: "text-slate-600",
+                  color: "text-[var(--color-text-secondary)]",
+                  Icon: XCircle,
+                  iconWrapClass: "bg-slate-100 text-[var(--color-text-secondary)]",
                 },
-              ].map((summary) => (
-                <div
-                  key={summary.label}
-                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-                >
-                  <p className="text-sm text-slate-500">
-                    {summary.label}
-                  </p>
+              ].map((summary) => {
+                const SummaryIcon = summary.Icon;
 
-                  <p
-                    className={`mt-1 text-2xl font-bold ${summary.color}`}
+                return (
+                  <div
+                    key={summary.label}
+                    className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--color-border-subtle)] bg-white p-5 shadow-[var(--shadow-card)]"
                   >
-                    {summary.count}
-                  </p>
-                </div>
-              ))}
+                    <div>
+                      <p className="text-sm font-medium text-[var(--color-text-secondary)]">
+                        {summary.label}
+                      </p>
+
+                      <p
+                        className={`mt-1.5 font-display text-3xl font-extrabold tabular-nums ${summary.color}`}
+                      >
+                        {summary.count}
+                      </p>
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${summary.iconWrapClass}`}
+                    >
+                      <SummaryIcon className="h-5 w-5" />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {fetchStatus.bookings.map((booking) => (
-                <BookingCard
+                <DigitalTicket
                   key={booking.id}
                   booking={booking}
                   currentTime={currentTime}
@@ -602,6 +539,7 @@ function BookingsDashboard({
             </div>
           </>
         )}
+
       {selectedBooking && (
         <CancelBookingDialog
           key={selectedBooking.id}

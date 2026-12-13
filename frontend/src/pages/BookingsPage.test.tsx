@@ -957,4 +957,33 @@ describe("My Bookings page — cancellation", () => {
 
     expect(mockCancelBooking).toHaveBeenCalledTimes(1);
   });
+
+  it("renders the Eventora digital ticket wallet header, category artwork, and empty-state Explore Events link", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({ bookings: [confirmedBooking] })
+      .mockResolvedValueOnce({ bookings: [] });
+
+    const { rerender } = render(<BookingsPage />);
+
+    expect(screen.getByText("YOUR EXPERIENCES")).toBeInTheDocument();
+    expect(
+      screen.getByText(/your next unforgettable moments, all in one place\./i)
+    ).toBeInTheDocument();
+
+    const ticket = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+    const poster = ticket.querySelector("img");
+    expect(poster).toBeInTheDocument();
+    expect(poster).toHaveAttribute("alt", "");
+    expect(poster).toHaveAttribute("aria-hidden", "true");
+
+    setAuth(TOKEN_B);
+    rerender(<BookingsPage />);
+
+    const exploreLink = await screen.findByRole("link", {
+      name: /explore events/i,
+    });
+    expect(exploreLink).toHaveAttribute("href", "/");
+  });
 });
