@@ -2056,3 +2056,273 @@ describe("Administrator Add Seats integration", () => {
     expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
   });
 });
+
+describe("Administrator seat addition safety regression", () => {
+  beforeEach(() => {
+    mockAddSeats.mockResolvedValue(addSeatsResponse);
+  });
+
+  it("preserves successful addition feedback when inventory refresh fails", async () => {
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockRejectedValueOnce(
+      new ApiError(500, "Unable to retrieve events")
+    );
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await enterSeatQuantity(user, dialog, "25");
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    expect(
+      await screen.findByRole("alert")
+    ).toHaveTextContent(
+      /seat addition was successful/i
+    );
+
+    expect(
+      screen.getByText(addSeatsResponse.message)
+    ).toBeInTheDocument();
+
+    expect(dialog).not.toBeInTheDocument();
+    expect(mockAddSeats).toHaveBeenCalledOnce();
+  });
+
+  it("retries only inventory retrieval after successful addition", async () => {
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockRejectedValueOnce(
+      new ApiError(500, "Unable to retrieve events")
+    );
+
+    mockList.mockResolvedValueOnce({
+      events: [
+        addSeatsResponse.event,
+        eventB,
+        soldOutEvent,
+      ],
+    });
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await enterSeatQuantity(user, dialog, "25");
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await screen.findByRole("alert");
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /retry/i,
+      })
+    );
+
+    const card = await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    expect(
+      within(card).getByText("125")
+    ).toBeInTheDocument();
+
+    expect(mockList).toHaveBeenCalledTimes(3);
+    expect(mockAddSeats).toHaveBeenCalledOnce();
+  });
+
+  it("hides stale inventory controls during post-addition refresh", async () => {
+    const refresh = deferred<EventsResponse>();
+
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockReturnValueOnce(refresh.promise);
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument();
+      expect(mockList).toHaveBeenCalledTimes(2);
+    });
+
+    expect(
+      screen.queryAllByRole("button", {
+        name: /^add seats$/i,
+      })
+    ).toHaveLength(0);
+
+    expect(
+      screen.queryAllByRole("button", {
+        name: /^delete$/i,
+      })
+    ).toHaveLength(0);
+
+    await act(async () => {
+      refresh.resolve({
+        events: [
+          addSeatsResponse.event,
+          eventB,
+          soldOutEvent,
+        ],
+      });
+    });
+
+    expect(
+      await screen.findByRole("article", {
+        name: eventA.name,
+      })
+    ).toBeInTheDocument();
+
+    expect(mockAddSeats).toHaveBeenCalledOnce();
+  });
+
+  it("accepts valid server inventory changed by concurrent activity", async () => {
+    const updatedEvent = {
+      ...eventA,
+      availableSeats: 120,
+    };
+
+    mockAddSeats.mockResolvedValue({
+      message: "Seats added successfully",
+      event: updatedEvent,
+    });
+
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockResolvedValueOnce({
+      events: [updatedEvent, eventB, soldOutEvent],
+    });
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await enterSeatQuantity(user, dialog, "25");
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument();
+    });
+
+    const card = await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    expect(
+      within(card).getByText("120")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Seats added successfully")
+    ).toBeInTheDocument();
+  });
+
+  it.each([-1, 1.5, 2147483648])(
+    "rejects malformed returned inventory %s",
+    async (availableSeats) => {
+      mockAddSeats.mockResolvedValue({
+        ...addSeatsResponse,
+        event: {
+          ...addSeatsResponse.event,
+          availableSeats,
+        },
+      });
+
+      renderPage();
+
+      const { user, dialog } =
+        await openAddSeatsDialog();
+
+      await user.click(
+        getAddSeatsConfirmation(dialog)
+      );
+
+      expect(
+        await within(dialog).findByRole("alert")
+      ).toHaveTextContent(
+        /outcome is uncertain/i
+      );
+
+      expect(
+        getAddSeatsConfirmation(dialog)
+      ).toBeDisabled();
+
+      expect(mockAddSeats).toHaveBeenCalledOnce();
+      expect(mockList).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("ignores an outdated rejected addition after session change", async () => {
+    const pending = deferred<EventMutationResponse>();
+
+    mockAddSeats.mockReturnValue(pending.promise);
+
+    const view = renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    setAuth(TOKEN_B);
+
+    mockList.mockResolvedValue({
+      events: [eventB],
+    });
+
+    view.rerender(page());
+
+    await screen.findByRole("article", {
+      name: eventB.name,
+    });
+
+    await act(async () => {
+      pending.reject(
+        new ApiError(500, "Outdated addition failure")
+      );
+    });
+
+    expect(
+      screen.queryByText(/outdated addition failure/i)
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("dialog", {
+        name: /^add seats$/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockList).toHaveBeenCalledTimes(2);
+    expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
+  });
+});
