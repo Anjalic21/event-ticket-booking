@@ -72,23 +72,37 @@ export type SearchEventInput = z.infer<
   typeof searchEventSchema
 >;
 
-export const bookEventSchema = z.strictObject({
-  ticketCount: z.number()
-    .int()
-    .min(1)
-    .max(2147483647),
-});
+const positiveIntQuantitySchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(2147483647);
+
+export const bookEventSchema = z.union([
+  z.strictObject({
+    ticketCount: positiveIntQuantitySchema,
+  }),
+  z.strictObject({
+    tickets: positiveIntQuantitySchema,
+  }).transform(({ tickets }) => ({
+    ticketCount: tickets,
+  })),
+]);
 
 export type BookEventInput = z.infer<
   typeof bookEventSchema
 >;
 
-export const addSeatsSchema = z.strictObject({
-  seatCount: z.number()
-    .int()
-    .min(1)
-    .max(2147483647),
-});
+export const addSeatsSchema = z.union([
+  z.strictObject({
+    seatCount: positiveIntQuantitySchema,
+  }),
+  z.strictObject({
+    seats: positiveIntQuantitySchema,
+  }).transform(({ seats }) => ({
+    seatCount: seats,
+  })),
+]);
 
 export type AddSeatsInput = z.infer<
   typeof addSeatsSchema
