@@ -13,7 +13,12 @@ import {
 
 import { useAuth } from "../auth/useAuth";
 import { ApiError } from "../api/client";
-import { listMyBookings } from "../bookings/bookings.api";
+import {
+  listMyBookings,
+  cancelBooking,
+} from "../bookings/bookings.api";
+
+import CancelBookingDialog from "../components/CancelBookingDialog";
 
 import type {
   BookingWithEvent,
@@ -74,11 +79,15 @@ function getCancellationEligibility(
 interface BookingCardProps {
   booking: BookingWithEvent;
   currentTime: number;
+  cancellationDisabled: boolean;
+  onCancel: (booking: BookingWithEvent) => void;
 }
 
 function BookingCard({
   booking,
   currentTime,
+  cancellationDisabled,
+  onCancel,
 }: BookingCardProps) {
   const isCancelled =
     booking.status === "CANCELLED";
@@ -174,6 +183,18 @@ function BookingCard({
         <p className="rounded-lg bg-slate-50 px-3 py-3 text-center text-sm text-slate-600">
           {eligibility}
         </p>
+
+        {booking.status === "CONFIRMED" &&
+          eligibility === "Eligible for cancellation" && (
+            <button
+              type="button"
+              disabled={cancellationDisabled}
+              onClick={() => onCancel(booking)}
+              className="mt-3 w-full rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 disabled:opacity-50"
+            >
+              Cancel Booking
+            </button>
+          )}
       </div>
     </article>
   );
@@ -185,6 +206,26 @@ function BookingsDashboard({
   token: string;
 }) {
   const requestIdRef = useRef(0);
+  const cancellationOperationRef = useRef(0);
+  const cancellationLockRef = useRef(false);
+
+  const [selectedBooking, setSelectedBooking] =
+    useState<BookingWithEvent | null>(null);
+
+  const [isCancelling, setIsCancelling] =
+    useState(false);
+
+  const [cancellationError, setCancellationError] =
+    useState<string | null>(null);
+
+  const [cancellationSuccess, setCancellationSuccess] =
+    useState<string | null>(null);
+
+  const [cancellationWarning, setCancellationWarning] =
+    useState<string | null>(null);
+
+  const [uncertainOutcome, setUncertainOutcome] =
+    useState(false);
 
   const [fetchStatus, setFetchStatus] =
     useState<FetchStatus>({
@@ -237,6 +278,8 @@ function BookingsDashboard({
 
     return () => {
       requestIdRef.current += 1;
+      cancellationOperationRef.current += 1;
+      cancellationLockRef.current = false;
     };
   }, [loadBookings]);
 
@@ -251,9 +294,173 @@ function BookingsDashboard({
   }, []);
 
   function handleRetry() {
+    if (cancellationLockRef.current) {
+      return;
+    }
+
     setFetchStatus({ type: "loading" });
 
     loadBookings();
+  }
+
+  function handleOpenCancellation(
+    booking: BookingWithEvent
+  ) {
+    if (
+      cancellationLockRef.current ||
+      selectedBooking ||
+      booking.status !== "CONFIRMED" ||
+      getCancellationEligibility(
+        booking,
+        Date.now()
+      ) !== "Eligible for cancellation"
+    ) {
+      return;
+    }
+
+    setCancellationError(null);
+    setCancellationSuccess(null);
+    setCancellationWarning(null);
+    setUncertainOutcome(false);
+    setSelectedBooking(booking);
+  }
+
+  function handleCloseCancellation() {
+    if (cancellationLockRef.current) {
+      return;
+    }
+
+    if (uncertainOutcome) {
+      setCancellationWarning(cancellationError);
+      setFetchStatus({ type: "loading" });
+      loadBookings();
+    }
+
+    setSelectedBooking(null);
+    setCancellationError(null);
+    setUncertainOutcome(false);
+  }
+
+  async function handleConfirmCancellation() {
+    if (
+      !selectedBooking ||
+      cancellationLockRef.current ||
+      uncertainOutcome
+    ) {
+      return;
+    }
+
+    const booking = selectedBooking;
+
+    if (
+      booking.status !== "CONFIRMED" ||
+      getCancellationEligibility(
+        booking,
+        Date.now()
+      ) !== "Eligible for cancellation"
+    ) {
+      setCancellationError(
+        "This booking is no longer eligible for cancellation."
+      );
+      return;
+    }
+
+    cancellationLockRef.current = true;
+
+    const operationId =
+      ++cancellationOperationRef.current;
+
+    setIsCancelling(true);
+    setCancellationError(null);
+    setCancellationSuccess(null);
+    setCancellationWarning(null);
+
+    try {
+      const response = await cancelBooking(
+        token,
+        booking.id
+      );
+
+      if (
+        operationId !== cancellationOperationRef.current
+      ) {
+        return;
+      }
+
+      if (
+        response?.booking?.id !== booking.id ||
+        response.booking.status !== "CANCELLED" ||
+        typeof response.message !== "string" ||
+        !response.message.trim()
+      ) {
+        throw new ApiError(
+          200,
+          "Invalid response from the server"
+        );
+      }
+
+      setFetchStatus((previous) => {
+        if (previous.type !== "success") {
+          return previous;
+        }
+
+        return {
+          type: "success",
+          bookings: previous.bookings.map((item) =>
+            item.id === booking.id
+              ? { ...item, status: "CANCELLED" }
+              : item
+          ),
+        };
+      });
+
+      setSelectedBooking(null);
+      setCancellationSuccess(response.message);
+
+      loadBookings();
+    } catch (error: unknown) {
+      if (
+        operationId !== cancellationOperationRef.current
+      ) {
+        return;
+      }
+
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Unable to cancel booking";
+
+      if (
+        error instanceof ApiError &&
+        [403, 404, 409].includes(error.status)
+      ) {
+        setSelectedBooking(null);
+        setCancellationWarning(message);
+        setFetchStatus({ type: "loading" });
+
+        loadBookings();
+      } else if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      ) {
+        setCancellationError(message);
+      } else {
+        setUncertainOutcome(true);
+
+        setCancellationError(
+          `${message}. The cancellation outcome is uncertain. Close this dialog to refresh your booking history before trying again.`
+        );
+      }
+    } finally {
+      if (
+        operationId === cancellationOperationRef.current
+      ) {
+        cancellationLockRef.current = false;
+        setIsCancelling(false);
+      }
+    }
   }
 
   return (
@@ -267,6 +474,24 @@ function BookingsDashboard({
           Review your ticket reservations and manage upcoming bookings.
         </p>
       </div>
+
+      {cancellationSuccess && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
+        >
+          {cancellationSuccess}
+        </div>
+      )}
+
+      {cancellationWarning && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+        >
+          {cancellationWarning}
+        </div>
+      )}
 
       {fetchStatus.type === "loading" && (
         <div
@@ -283,7 +508,9 @@ function BookingsDashboard({
             role="alert"
             className="text-sm font-medium text-red-700"
           >
-            {fetchStatus.message}
+            {cancellationSuccess
+              ? "Your cancellation was successful, but we could not refresh booking history. Retry to update your bookings."
+              : fetchStatus.message}
           </p>
 
           <button
@@ -366,11 +593,32 @@ function BookingsDashboard({
                   key={booking.id}
                   booking={booking}
                   currentTime={currentTime}
+                  cancellationDisabled={
+                    isCancelling || selectedBooking !== null
+                  }
+                  onCancel={handleOpenCancellation}
                 />
               ))}
             </div>
           </>
         )}
+      {selectedBooking && (
+        <CancelBookingDialog
+          key={selectedBooking.id}
+          booking={selectedBooking}
+          isSubmitting={isCancelling}
+          confirmationDisabled={
+            uncertainOutcome ||
+            getCancellationEligibility(
+              selectedBooking,
+              currentTime
+            ) !== "Eligible for cancellation"
+          }
+          error={cancellationError}
+          onClose={handleCloseCancellation}
+          onConfirm={handleConfirmCancellation}
+        />
+      )}
     </section>
   );
 }
