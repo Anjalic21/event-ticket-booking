@@ -21,7 +21,7 @@ import {
 } from "react-router-dom";
 
 import { AdminEventFormPage } from "./AdminEventFormPage";
-import { createEvent } from "../events/events.api";
+import { createEvent, listUpcomingEvents } from "../events/events.api";
 import { useAuth } from "../auth/useAuth";
 import { ApiError } from "../api/client";
 
@@ -32,6 +32,7 @@ import type {
 
 vi.mock("../events/events.api", () => ({
   createEvent: vi.fn(),
+  listUpcomingEvents: vi.fn().mockResolvedValue({ events: [] }),
 }));
 
 vi.mock("../auth/useAuth", () => ({
@@ -173,6 +174,7 @@ function submit() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(listUpcomingEvents).mockResolvedValue({ events: [] });
   setAuth(TOKEN_A);
   mockCreate.mockResolvedValue(response);
 });

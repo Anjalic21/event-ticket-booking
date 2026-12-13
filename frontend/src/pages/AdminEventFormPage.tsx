@@ -15,6 +15,7 @@ import { ArrowLeft } from "lucide-react";
 import { useAuth } from "../auth/useAuth";
 import { ApiError } from "../api/client";
 import { EventForm } from "../components/EventForm";
+import { EditEventLoader } from "../components/EditEventLoader";
 import { createEvent } from "../events/events.api";
 
 import type {
@@ -228,19 +229,31 @@ export function AdminEventFormPage({
   const { token } = useAuth();
 
   if (mode === "edit") {
+    if (!token) {
+      return null;
+    }
+
     return (
-      <section className="space-y-6">
+      <section className="mx-auto max-w-4xl space-y-6">
         <PageHeader
           mode="edit"
           eventId={id}
         />
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
-          <p className="text-sm text-slate-600">
-            The event form will be implemented in
-            the administrator milestone.
-          </p>
-        </div>
+        {id ? (
+          <EditEventLoader
+            key={JSON.stringify([token, id])}
+            token={token}
+            eventId={id}
+          />
+        ) : (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800"
+          >
+            Event not found. Missing event ID.
+          </div>
+        )}
       </section>
     );
   }
