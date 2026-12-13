@@ -137,7 +137,7 @@ event-ticket-booking/
 │   ├── tsconfig.json
 │   └── vite.config.ts
 ├── prompts/                     # Reserved for original AI conversation histories (S6)
-├── screenshots/                 # Reserved for verified application screenshots (S4)
+├── screenshots/                 # Verified application screenshots
 ├── .gitignore
 └── README.md
 ```
@@ -219,7 +219,7 @@ Run the frontend and backend development servers in **two separate terminals**. 
 
 ### 1. Prerequisites
 
-- **Node.js** (v24.x verified; ES2022+ LTS compatible) and **npm**
+- **Node.js** (v24.x recommended; v24.13.0 verified) and **npm**
 - **PostgreSQL** running locally on `127.0.0.1:5432`
 - **Git**
 
@@ -235,13 +235,11 @@ cd event-ticket-booking
 Install backend and frontend dependencies separately:
 
 ```bash
-cd backend
-npm ci
+(cd backend && npm ci)
 ```
 
 ```bash
-cd frontend
-npm ci
+(cd frontend && npm ci)
 ```
 
 ### 4. Create the PostgreSQL Role and Database
@@ -267,9 +265,7 @@ node -e 'console.log(require("crypto").randomBytes(48).toString("hex"))'
 Create the local backend and frontend environment files from templates:
 
 ```bash
-cd backend
-cp .env.example .env
-cp .env.test.example .env.test
+(cd backend && cp .env.example .env && cp .env.test.example .env.test)
 ```
 
 Edit `backend/.env` and `backend/.env.test` to replace `YOUR_DATABASE_PASSWORD` and the `REPLACE_WITH_*` placeholders with your PostgreSQL password and freshly generated `JWT_SECRET` values.
@@ -277,8 +273,7 @@ Edit `backend/.env` and `backend/.env.test` to replace `YOUR_DATABASE_PASSWORD` 
 Configure the frontend environment file:
 
 ```bash
-cd frontend
-cp .env.example .env
+(cd frontend && cp .env.example .env)
 ```
 
 ### 6. Generate Prisma Client and Apply Database Migrations
@@ -328,7 +323,7 @@ Open `http://localhost:5173` in your browser.
 ### 8. Register a Customer and Provision a Local Administrator
 
 1. **Register a customer:** Use the UI at `http://localhost:5173/register` (or `POST /api/auth/register`) to create an account. All self-registered accounts receive the `USER` role.
-2. **Promote a local administrator:** Registration cannot assign `ADMIN`. Use the guarded local promotion script from `backend/` (restricted to `127.0.0.1`, database `event_ticket_booking`, and `schema=public`):
+2. **Promote a local administrator:** Registration cannot assign `ADMIN`. First register the account `admin@example.com` through the registration page. Then use the guarded local promotion script from `backend/` (restricted to `127.0.0.1`, database `event_ticket_booking`, and `schema=public`):
 
    ```bash
    cd backend
@@ -340,8 +335,8 @@ Open `http://localhost:5173` in your browser.
 ### Production Build Commands (Optional Local Verification)
 
 ```bash
-cd backend && npm run build && npm start
-cd frontend && npm run build && npm run preview
+(cd backend && npm run build && npm start)
+(cd frontend && npm run build && npm run preview)
 ```
 
 ---
@@ -453,16 +448,18 @@ Features and safeguards were developed incrementally with test-first commits fol
 
 ```bash
 # Backend
-cd backend && npm test
-cd backend && npm run test:coverage
+(cd backend && npm test)
+(cd backend && npm run test:coverage)
 
 # Frontend
-cd frontend && npm test
-cd frontend && npm run test:coverage
-cd frontend && npm run lint
+(cd frontend && npm test)
+(cd frontend && npm run test:coverage)
+(cd frontend && npm run lint)
 ```
 
 ### Verified Automated Test Baseline
+
+See the full [Test Report](TEST_REPORT.md) for the complete requirements traceability matrix, coverage breakdown, TDD commit pairs, and browser verification details.
 
 | Suite | Test Files | Passing Tests |
 |---|---:|---:|
@@ -547,7 +544,7 @@ Verified live-browser captures from the Eventora desktop (`1024×640`) and mobil
 
 ### Known Limitations
 
-- **Frontend `sessionStorage` token storage:** Storing the bearer JWT in `sessionStorage` simplifies SPA authentication and isolates tabs, but would expose the token if an XSS vulnerability were ever introduced (no unsafe HTML sinks such as `dangerouslySetInnerHTML` or `innerHTML` are used).
+- **Frontend `sessionStorage` token storage:** Storing the bearer JWT in `sessionStorage` simplifies SPA authentication and isolates tabs, but would expose the token if an XSS vulnerability were ever introduced (no unsafe HTML sinks were identified during the bounded source review).
 - **No API rate limiting:** Endpoints (including `/api/auth/login` and `/api/auth/register`) do not currently enforce request rate limits.
 - **Login response timing difference:** `loginUser` returns early when an email does not exist without executing a dummy `bcrypt.compare`, creating a minor timing difference between unknown emails and wrong passwords.
 - **No server-side idempotency keys:** On ambiguous network errors during booking, cancellation, seat addition, or event creation, the frontend locks duplicate clicks and displays an uncertain-outcome recovery message advising the user to refresh before retrying, rather than sending client-generated idempotency keys.
@@ -577,7 +574,7 @@ This project used AI engineering assistants in defined roles throughout developm
 
 To maintain complete accuracy rather than fabricating or rewriting published history:
 - Earlier development commits did not consistently include the assessment's required `Co-authored-by: AI Tool Name <AI@users.noreply.github.com>` trailers.
-- Prior to S3, **117 of 132 reachable commits** on `main` / `origin/main` lacked AI co-author trailers, and the initial published root commit (`603da5d`) contained a `ChatGPT` trailer with a single empty-line separator instead of two empty lines.
+- Prior to S3, **117 of 132 commits reachable from the feature branch lacked AI co-author trailers, and the initial published root commit (`603da5d`) contained a `ChatGPT` trailer with a single empty-line separator instead of two empty lines.
 - During Milestone S2.3B, **9 unpushed commits** on `feature/eventora-ui-redesign` (`5b25ef5`–`416ce33`) were corrected via deterministic `git commit-tree` replay to use the required two-empty-line separator before existing `Gemini` and `ChatGPT` trailers, while preserving all original source trees, author/committer identities, timestamps, and commit ordering.
 - All **14 unpushed commits** (`5b25ef5`–`09e1da5`) now have compliant AI trailer formatting.
 - Published `main` and `origin/main` (`605fc59`) were intentionally preserved without rewriting or force-pushing, because exact per-commit attribution across the earlier commits (especially limited `Amazon Q` backend sessions) could not be independently verified from available logs.
