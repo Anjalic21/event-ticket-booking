@@ -8,5 +8,22 @@ export default defineConfig({
     clearMocks: true,
     restoreMocks: true,
     fileParallelism: false,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "json-summary", "lcov"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.ts"],
+      exclude: [
+        "src/**/*.test.ts",
+        "src/**/*.spec.ts",
+        "src/**/*.d.ts",
+        "src/generated/**",
+        "generated/**",
+        "tests/**",
+        "dist/**",
+        "coverage/**",
+        "node_modules/**",
+      ],
+    },
   },
 });
