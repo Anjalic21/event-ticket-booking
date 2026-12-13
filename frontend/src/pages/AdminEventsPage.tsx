@@ -1,3 +1,4 @@
+import DeleteEventDialog from "../components/DeleteEventDialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -71,7 +72,13 @@ function EventSummary({ events }: { events: Event[] }) {
   );
 }
 
-function AdminEventCard({ event }: { event: Event }) {
+function AdminEventCard({
+  event,
+  onDelete,
+}: {
+  event: Event;
+  onDelete: (event: Event) => void;
+}) {
   const soldOut = event.availableSeats === 0;
 
   return (
@@ -163,8 +170,8 @@ function AdminEventCard({ event }: { event: Event }) {
 
         <button
           type="button"
-          disabled
-          className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-400"
+          onClick={() => onDelete(event)}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-2.5 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
         >
           <Trash2 className="h-4 w-4" aria-hidden="true" />
           Delete
@@ -176,6 +183,9 @@ function AdminEventCard({ event }: { event: Event }) {
 
 function AdminDashboard({ token }: { token: string }) {
   const requestId = useRef(0);
+
+  const [selectedEvent, setSelectedEvent] =
+    useState<Event | null>(null);
 
   const [fetchState, setFetchState] = useState<FetchState>({
     status: "loading",
@@ -221,6 +231,18 @@ function AdminDashboard({ token }: { token: string }) {
       requestId.current += 1;
     };
   }, [loadEvents]);
+
+  function handleOpenDelete(event: Event) {
+    if (selectedEvent) {
+      return;
+    }
+
+    setSelectedEvent(event);
+  }
+
+  function handleCloseDelete() {
+    setSelectedEvent(null);
+  }
 
   function handleRetry() {
     setFetchState({ status: "loading" });
@@ -304,11 +326,24 @@ function AdminDashboard({ token }: { token: string }) {
                 <AdminEventCard
                   key={event.id}
                   event={event}
+                  onDelete={handleOpenDelete}
                 />
               ))}
             </div>
           )}
         </>
+      )}
+
+      {selectedEvent && (
+        <DeleteEventDialog
+          key={selectedEvent.id}
+          event={selectedEvent}
+          isSubmitting={false}
+          confirmationDisabled={true}
+          error={null}
+          onClose={handleCloseDelete}
+          onConfirm={() => undefined}
+        />
       )}
     </section>
   );
