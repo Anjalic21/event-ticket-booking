@@ -12,21 +12,28 @@ import { EventForm } from "./EventForm";
 
 import {
   listUpcomingEvents,
+  updateEvent,
 } from "../events/events.api";
 
 import {
   eventToFormValues,
+  preserveUnchangedDateTime,
 } from "../events/eventEditConversion";
 
 import type {
   EventFormValues,
 } from "../events/eventFormValidation";
 
-import type { Event } from "../types/event";
+import type {
+  Event,
+  UpdateEventInput,
+  EventMutationResponse,
+} from "../types/event";
 
 interface EditEventLoaderProps {
   token: string;
   eventId: string;
+  onSubmittingChange: (value: boolean) => void;
 }
 
 type LoadState =
@@ -67,10 +74,29 @@ function isValidEvent(event: Event): boolean {
 export function EditEventLoader({
   token,
   eventId,
+  onSubmittingChange,
 }: EditEventLoaderProps) {
   const navigate = useNavigate();
 
   const requestId = useRef(0);
+  const submissionLock = useRef(false);
+  const operationId = useRef(0);
+
+  const [isSubmitting, setIsSubmitting] =
+    useState(false);
+
+  const [submitError, setSubmitError] =
+    useState<string | null>(null);
+
+  const [submissionBlocked, setSubmissionBlocked] =
+    useState(false);
+
+  useEffect(() => {
+    return () => {
+      operationId.current += 1;
+      submissionLock.current = false;
+    };
+  }, []);
 
   const [loadState, setLoadState] =
     useState<LoadState>({
@@ -145,6 +171,119 @@ export function EditEventLoader({
     };
   }, [loadEvent]);
 
+  function isValidUpdateResponse(
+    response: EventMutationResponse,
+    input: UpdateEventInput
+  ): boolean {
+    return (
+      typeof response?.message === "string" &&
+      response.message.trim().length > 0 &&
+      response.event?.id === eventId &&
+      response.event.eventCode === input.eventCode
+    );
+  }
+
+  function handleCancel() {
+    if (submissionLock.current) {
+      return;
+    }
+
+    void navigate("/admin");
+  }
+
+  async function handleUpdate(
+    input: UpdateEventInput
+  ): Promise<void> {
+    if (
+      submissionLock.current ||
+      submissionBlocked ||
+      loadState.status !== "success"
+    ) {
+      return;
+    }
+
+    submissionLock.current = true;
+
+    const currentOperation =
+      ++operationId.current;
+
+    setIsSubmitting(true);
+    onSubmittingChange(true);
+    setSubmitError(null);
+
+    try {
+      const payload = preserveUnchangedDateTime(
+        loadState.event,
+        input
+      );
+
+      const response = await updateEvent(
+        token,
+        eventId,
+        payload
+      );
+
+      if (
+        currentOperation !== operationId.current
+      ) {
+        return;
+      }
+
+      if (!isValidUpdateResponse(response, payload)) {
+        throw new Error(
+          "Invalid event update response."
+        );
+      }
+
+      void navigate("/admin", {
+        replace: true,
+      });
+    } catch (error: unknown) {
+      if (
+        currentOperation !== operationId.current
+      ) {
+        return;
+      }
+
+      if (
+        error instanceof ApiError &&
+        error.status === 404
+      ) {
+        setSubmissionBlocked(true);
+
+        setSubmitError(
+          `${error.message}. Return to Manage Events to refresh your event list.`
+        );
+      } else if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      ) {
+        setSubmitError(error.message);
+      } else {
+        setSubmissionBlocked(true);
+
+        const detail =
+          error instanceof ApiError
+            ? error.message
+            : "Unable to confirm event update.";
+
+        setSubmitError(
+          `${detail} The update outcome is uncertain. Please check your event list before trying again.`
+        );
+      }
+    } finally {
+      if (
+        currentOperation === operationId.current
+      ) {
+        submissionLock.current = false;
+        setIsSubmitting(false);
+        onSubmittingChange(false);
+      }
+    }
+  }
+
   function handleRetry() {
     setLoadState({
       status: "loading",
@@ -210,25 +349,17 @@ export function EditEventLoader({
   }
 
   return (
-    <div className="space-y-4">
-      <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-        Event details are loaded. Saving changes
-        will be enabled in the next development
-        stage.
-      </p>
-
-      <EventForm
-        key={loadState.event.id}
-        mode="edit"
-        initialValues={loadState.values}
-        isSubmitting={false}
-        submissionDisabled={true}
-        submitError={null}
-        onSubmit={() => undefined}
-        onCancel={() => {
-          void navigate("/admin");
-        }}
-      />
-    </div>
+    <EventForm
+      key={loadState.event.id}
+      mode="edit"
+      initialValues={loadState.values}
+      isSubmitting={isSubmitting}
+      submissionDisabled={submissionBlocked}
+      submitError={submitError}
+      onSubmit={(input) => {
+        void handleUpdate(input);
+      }}
+      onCancel={handleCancel}
+    />
   );
 }

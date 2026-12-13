@@ -222,6 +222,33 @@ function CreateEventPage({
   );
 }
 
+function EditEventPage({
+  token,
+  eventId,
+}: {
+  token: string;
+  eventId: string;
+}) {
+  const [isSubmitting, setIsSubmitting] =
+    useState(false);
+
+  return (
+    <section className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        mode="edit"
+        eventId={eventId}
+        isSubmitting={isSubmitting}
+      />
+
+      <EditEventLoader
+        token={token}
+        eventId={eventId}
+        onSubmittingChange={setIsSubmitting}
+      />
+    </section>
+  );
+}
+
 export function AdminEventFormPage({
   mode,
 }: AdminEventFormPageProps) {
@@ -233,28 +260,27 @@ export function AdminEventFormPage({
       return null;
     }
 
-    return (
-      <section className="mx-auto max-w-4xl space-y-6">
-        <PageHeader
-          mode="edit"
-          eventId={id}
-        />
+    if (!id) {
+      return (
+        <section className="mx-auto max-w-4xl space-y-6">
+          <PageHeader mode="edit" />
 
-        {id ? (
-          <EditEventLoader
-            key={JSON.stringify([token, id])}
-            token={token}
-            eventId={id}
-          />
-        ) : (
           <div
             role="alert"
             className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800"
           >
             Event not found. Missing event ID.
           </div>
-        )}
-      </section>
+        </section>
+      );
+    }
+
+    return (
+      <EditEventPage
+        key={JSON.stringify([token, id])}
+        token={token}
+        eventId={id}
+      />
     );
   }
 

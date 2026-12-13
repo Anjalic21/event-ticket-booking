@@ -568,10 +568,11 @@ function saveChanges() {
   );
 }
 
+beforeEach(() => {
+  mockUpdate.mockResolvedValue(updateResponse);
+});
+
 describe("Edit Event update submission", () => {
-  beforeEach(() => {
-    mockUpdate.mockResolvedValue(updateResponse);
-  });
 
   it("enables Save Changes after loading", async () => {
     await renderLoadedEditPage();
@@ -674,6 +675,16 @@ describe("Edit Event update submission", () => {
         },
       }
     );
+
+    mockUpdate.mockResolvedValueOnce({
+      ...updateResponse,
+      event: {
+        ...eventA,
+        dateTime: new Date(
+          2040, 5, 16, 19, 45
+        ).toISOString(),
+      },
+    });
 
     saveChanges();
 
