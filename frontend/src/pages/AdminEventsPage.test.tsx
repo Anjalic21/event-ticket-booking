@@ -11,16 +11,17 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminEventsPage } from "./AdminEventsPage";
-import { listUpcomingEvents, deleteEvent } from "../events/events.api";
+import { listUpcomingEvents, deleteEvent, addSeats } from "../events/events.api";
 import { useAuth } from "../auth/useAuth";
 import { ApiError } from "../api/client";
 
-import type { Event, EventsResponse, DeleteEventResponse } from "../types/event";
+import type { Event, EventsResponse, DeleteEventResponse, EventMutationResponse } from "../types/event";
 import type { AuthContextValue } from "../auth/auth.context";
 
 vi.mock("../events/events.api", () => ({
   listUpcomingEvents: vi.fn(),
   deleteEvent: vi.fn(),
+  addSeats: vi.fn(),
 }));
 
 vi.mock("../auth/useAuth", () => ({
@@ -29,6 +30,7 @@ vi.mock("../auth/useAuth", () => ({
 
 const mockList = vi.mocked(listUpcomingEvents);
 const mockDelete = vi.mocked(deleteEvent);
+const mockAddSeats = vi.mocked(addSeats);
 const mockUseAuth = vi.mocked(useAuth);
 
 const TOKEN_A = "admin-token-a";
@@ -313,7 +315,7 @@ describe("Administrator dashboard statistics and controls", () => {
     ).toBeEnabled();
   });
 
-  it("keeps seat addition disabled until implemented", async () => {
+  it("enables seat addition for sold-out events", async () => {
     renderPage();
 
     const card = await screen.findByRole("article", {
@@ -324,7 +326,7 @@ describe("Administrator dashboard statistics and controls", () => {
       within(card).getByRole("button", {
         name: /add seats/i,
       })
-    ).toBeDisabled();
+    ).toBeEnabled();
   });
 });
 
@@ -1468,6 +1470,589 @@ describe("Administrator event deletion safety regression", () => {
       await screen.findByText(deleteResponse.message)
     ).toBeInTheDocument();
 
+    expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
+  });
+});
+
+const addSeatsResponse: EventMutationResponse = {
+  message: "Seats added successfully",
+  event: {
+    ...eventA,
+    availableSeats: 125,
+  },
+};
+
+async function openAddSeatsDialog(
+  selectedEvent: Event = eventA
+) {
+  const user = userEvent.setup();
+
+  const card = await screen.findByRole("article", {
+    name: selectedEvent.name,
+  });
+
+  await user.click(
+    within(card).getByRole("button", {
+      name: /^add seats$/i,
+    })
+  );
+
+  const dialog = await screen.findByRole("dialog", {
+    name: /^add seats$/i,
+  });
+
+  return { user, dialog };
+}
+
+function getAddSeatsConfirmation(
+  dialog: HTMLElement
+) {
+  return within(dialog).getByRole("button", {
+    name: /^add seats$/i,
+  });
+}
+
+async function enterSeatQuantity(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: HTMLElement,
+  quantity: string
+) {
+  const input = within(dialog).getByRole("textbox", {
+    name: /number of seats to add/i,
+  });
+
+  await user.clear(input);
+  await user.type(input, quantity);
+}
+
+describe("Administrator Add Seats integration", () => {
+  beforeEach(() => {
+    mockAddSeats.mockResolvedValue(addSeatsResponse);
+  });
+
+  it("does not display the Add Seats dialog initially", async () => {
+    renderPage();
+
+    await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    expect(
+      screen.queryByRole("dialog", {
+        name: /^add seats$/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockAddSeats).not.toHaveBeenCalled();
+  });
+
+  it("opens the dialog for the selected event", async () => {
+    renderPage();
+
+    const { dialog } =
+      await openAddSeatsDialog(eventB);
+
+    expect(
+      within(dialog).getByText(eventB.name)
+    ).toBeInTheDocument();
+
+    expect(mockAddSeats).not.toHaveBeenCalled();
+  });
+
+  it("allows replenishing sold-out events", async () => {
+    renderPage();
+
+    const { dialog } =
+      await openAddSeatsDialog(soldOutEvent);
+
+    expect(
+      getAddSeatsConfirmation(dialog)
+    ).toBeEnabled();
+
+    expect(
+      within(dialog).getByTestId(
+        "projected-available-seats"
+      )
+    ).toHaveTextContent(/^1$/);
+  });
+
+  it("cancels without making an API request", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /^cancel$/i,
+      })
+    );
+
+    expect(dialog).not.toBeInTheDocument();
+    expect(mockAddSeats).not.toHaveBeenCalled();
+    expect(mockList).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits the correct token, event ID and quantity", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await enterSeatQuantity(user, dialog, "25");
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    expect(mockAddSeats).toHaveBeenCalledOnce();
+
+    expect(mockAddSeats).toHaveBeenCalledWith(
+      TOKEN_A,
+      eventA.id,
+      { seatCount: 25 }
+    );
+  });
+
+  it("refreshes inventory and displays success after addition", async () => {
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockResolvedValueOnce({
+      events: [
+        addSeatsResponse.event,
+        eventB,
+        soldOutEvent,
+      ],
+    });
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await enterSeatQuantity(user, dialog, "25");
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument();
+    });
+
+    expect(
+      await screen.findByText(
+        addSeatsResponse.message
+      )
+    ).toBeInTheDocument();
+
+    const card = await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    expect(
+      within(card).getByText("125")
+    ).toBeInTheDocument();
+
+    const summary = screen.getByRole("region", {
+      name: /event summary/i,
+    });
+
+    expect(
+      within(summary).getByText("175")
+    ).toBeInTheDocument();
+
+    expect(mockList).toHaveBeenCalledTimes(2);
+    expect(mockList).toHaveBeenLastCalledWith(TOKEN_A);
+  });
+
+  it("updates the sold-out badge and summary after replenishment", async () => {
+    const replenished = {
+      ...soldOutEvent,
+      availableSeats: 10,
+    };
+
+    mockAddSeats.mockResolvedValue({
+      message: "Seats added successfully",
+      event: replenished,
+    });
+
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, replenished],
+    });
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog(soldOutEvent);
+
+    await enterSeatQuantity(user, dialog, "10");
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument();
+    });
+
+    const card = await screen.findByRole("article", {
+      name: soldOutEvent.name,
+    });
+
+    expect(
+      within(card).getByText(/^available$/i)
+    ).toBeInTheDocument();
+
+    expect(
+      within(card).getByText("10")
+    ).toBeInTheDocument();
+
+    const summary = screen.getByRole("region", {
+      name: /event summary/i,
+    });
+
+    expect(
+      within(summary).getByText("160")
+    ).toBeInTheDocument();
+
+    expect(
+      within(summary).getByText("0")
+    ).toBeInTheDocument();
+  });
+
+  it("prevents duplicate submissions while pending", async () => {
+    const pending = deferred<EventMutationResponse>();
+
+    mockAddSeats.mockReturnValue(pending.promise);
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.dblClick(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    expect(mockAddSeats).toHaveBeenCalledOnce();
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /adding seats/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      within(dialog).getByRole("textbox")
+    ).toBeDisabled();
+
+    await act(async () => {
+      pending.resolve(addSeatsResponse);
+    });
+  });
+
+  it("prevents dismissal while addition is pending", async () => {
+    const pending = deferred<EventMutationResponse>();
+
+    mockAddSeats.mockReturnValue(pending.promise);
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await user.keyboard("{Escape}");
+
+    expect(dialog).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /^cancel$/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /close add seats dialog/i,
+      })
+    ).toBeDisabled();
+
+    await act(async () => {
+      pending.resolve(addSeatsResponse);
+    });
+  });
+
+  it.each([
+    [403, "Administrator access required"],
+    [409, "Adding seats would exceed capacity"],
+  ])("handles definite API error %i", async (status, message) => {
+    mockAddSeats.mockRejectedValue(
+      new ApiError(status, message)
+    );
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    expect(
+      await within(dialog).findByRole("alert")
+    ).toHaveTextContent(message);
+
+    expect(
+      getAddSeatsConfirmation(dialog)
+    ).toBeEnabled();
+
+    expect(mockList).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes events when the selected event no longer exists", async () => {
+    mockAddSeats.mockRejectedValue(
+      new ApiError(404, "Event not found")
+    );
+
+    mockList.mockResolvedValueOnce({
+      events: [eventA, eventB, soldOutEvent],
+    });
+
+    mockList.mockResolvedValueOnce({
+      events: [eventB, soldOutEvent],
+    });
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument();
+    });
+
+    expect(
+      await screen.findByText("Event not found")
+    ).toBeInTheDocument();
+
+    await screen.findByRole("article", {
+      name: eventB.name,
+    });
+
+    expect(
+      screen.queryByRole("article", {
+        name: eventA.name,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockList).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([0, 408, 500])(
+    "blocks immediate resubmission after uncertain error %i",
+    async (status) => {
+      mockAddSeats.mockRejectedValue(
+        new ApiError(status, "Unable to confirm addition")
+      );
+
+      renderPage();
+
+      const { user, dialog } =
+        await openAddSeatsDialog();
+
+      await user.click(
+        getAddSeatsConfirmation(dialog)
+      );
+
+      expect(
+        await within(dialog).findByRole("alert")
+      ).toHaveTextContent(/outcome is uncertain/i);
+
+      expect(
+        getAddSeatsConfirmation(dialog)
+      ).toBeDisabled();
+
+      await user.click(
+        getAddSeatsConfirmation(dialog)
+      );
+
+      expect(mockAddSeats).toHaveBeenCalledOnce();
+      expect(mockList).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("refreshes inventory when an uncertain dialog is closed", async () => {
+    mockAddSeats.mockRejectedValue(
+      new ApiError(500, "Unable to confirm addition")
+    );
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    await within(dialog).findByRole("alert");
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /^cancel$/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(dialog).not.toBeInTheDocument();
+      expect(mockList).toHaveBeenCalledTimes(2);
+    });
+
+    expect(
+      await screen.findByRole("alert")
+    ).toHaveTextContent(/outcome is uncertain/i);
+
+    expect(mockAddSeats).toHaveBeenCalledOnce();
+  });
+
+  it("treats malformed success responses as uncertain", async () => {
+    mockAddSeats.mockResolvedValue({
+      ...addSeatsResponse,
+      event: {
+        ...addSeatsResponse.event,
+        id: "wrong-event-id",
+      },
+    });
+
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    expect(
+      await within(dialog).findByRole("alert")
+    ).toHaveTextContent(/outcome is uncertain/i);
+
+    expect(
+      getAddSeatsConfirmation(dialog)
+    ).toBeDisabled();
+  });
+
+  it("prevents opening Delete while Add Seats is open", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    const card = screen.getByRole("article", {
+      name: eventB.name,
+    });
+
+    await user.click(
+      within(card).getByRole("button", {
+        name: /^delete$/i,
+      })
+    );
+
+    expect(dialog).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("dialog", {
+        name: /delete event/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("prevents opening Add Seats while Delete is open", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openDeleteDialog();
+
+    const card = screen.getByRole("article", {
+      name: eventB.name,
+    });
+
+    await user.click(
+      within(card).getByRole("button", {
+        name: /^add seats$/i,
+      })
+    );
+
+    expect(dialog).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("dialog", {
+        name: /^add seats$/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockAddSeats).not.toHaveBeenCalled();
+  });
+
+  it("ignores an outdated addition response after session change", async () => {
+    const pending = deferred<EventMutationResponse>();
+
+    mockAddSeats.mockReturnValue(pending.promise);
+
+    const view = renderPage();
+
+    const { user, dialog } =
+      await openAddSeatsDialog();
+
+    await user.click(
+      getAddSeatsConfirmation(dialog)
+    );
+
+    setAuth(TOKEN_B);
+
+    mockList.mockResolvedValue({
+      events: [eventB],
+    });
+
+    view.rerender(page());
+
+    await screen.findByRole("article", {
+      name: eventB.name,
+    });
+
+    await act(async () => {
+      pending.resolve(addSeatsResponse);
+    });
+
+    expect(
+      screen.queryByText(addSeatsResponse.message)
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("article", {
+        name: eventA.name,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockList).toHaveBeenCalledTimes(2);
     expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
   });
 });
