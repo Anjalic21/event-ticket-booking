@@ -491,24 +491,47 @@ Combined weighted coverage is calculated from aggregated covered and total instr
 
 ## Screenshots
 
-> **Milestone Status (Temporary Section):** Visual screenshot assets will be organized and embedded inside `screenshots/` during **Milestone S4**. No screenshot files are linked yet so no broken image references exist.
+Verified live-browser captures from the Eventora desktop (`1024×640`) and mobile (`473×1024`) experiences using synthetic QA accounts and events.
 
-Planned screenshot inventory for S4:
-1. Login
-2. Registration
-3. Homepage hero
-4. Event discovery
-5. Advanced filters
-6. Booking dialog
-7. Digital ticket wallet
-8. Cancellation dialog
-9. Administrator dashboard (Eventora Studio)
-10. Create Event (with Live Event Preview)
-11. Edit Event
-12. Add Seats
-13. Delete Event
-14. Mobile homepage
-15. Mobile ticket wallet
+### Authentication
+
+| Sign In | Create Account |
+|---|---|
+| ![Eventora split-screen login page with email and password fields](screenshots/01-login-desktop.png) | ![Eventora split-screen registration page with full name, email, password, and confirmation fields](screenshots/02-register-desktop.png) |
+| Split-screen Eventora sign-in screen with password visibility toggle (`01-login-desktop.png`). | Split-screen registration with 8-character / 72-byte validation hints (`02-register-desktop.png`). |
+
+### Event Discovery
+
+| Homepage Hero | Event Discovery Grid | Advanced Filters |
+|---|---|---|
+| ![Eventora homepage hero banner, primary search bar, and category strip](screenshots/03-homepage-hero.png) | ![Eventora category tiles and upcoming event cards with date badges and prices](screenshots/04-event-discovery.png) | ![Eventora expanded advanced filters panel with venue, category, date range, and price range fields](screenshots/05-advanced-filters.png) |
+| Cinematic hero banner, search bar, and navigation (`03-homepage-hero.png`). | Category tiles and poster-first event cards (`04-event-discovery.png`). | Expandable venue, category, date, and price filters (`05-advanced-filters.png`). |
+
+### Booking and Digital Tickets
+
+| Ticket Booking Dialog | Digital Ticket Wallet | Cancellation Confirmation |
+|---|---|---|
+| ![Eventora Book Tickets modal showing Demo Music Festival quantity stepper and calculated total price](screenshots/06-booking-dialog.png) | ![Eventora My Bookings digital ticket wallet showing booking summary cards and confirmed ticket](screenshots/07-digital-ticket-wallet.png) | ![Eventora Cancel Booking confirmation dialog with Keep Booking and Confirm Cancellation actions](screenshots/08-cancellation-dialog.png) |
+| Accessible booking modal with live decimal total (`06-booking-dialog.png`). | Summary counters and confirmed digital ticket (`07-digital-ticket-wallet.png`). | Accessible cancellation confirmation modal (`08-cancellation-dialog.png`). |
+
+### Eventora Studio (Administrator)
+
+| Manage Events Dashboard | Create Event & Live Preview |
+|---|---|
+| ![Eventora Studio Manage Events administrator dashboard showing summary cards and upcoming events](screenshots/09-admin-dashboard.png) | ![Eventora Studio Create Event form paired with live event card preview](screenshots/10-create-event.png) |
+| Administrator workspace with summary metrics (`09-admin-dashboard.png`). | Create Event form with real-time Live Event Preview (`10-create-event.png`). |
+
+| Edit Event & Live Preview | Add Seats Dialog | Delete Event Dialog |
+|---|---|---|
+| ![Eventora Studio Edit Event form prefilled with event details and live preview](screenshots/11-edit-event.png) | ![Eventora Studio Add Seats dialog showing current seats, seat increment input, and projected total](screenshots/12-add-seats.png) | ![Eventora Studio Delete Event confirmation dialog noting booking protection](screenshots/13-delete-event.png) |
+| Prefilled Edit Event view (`11-edit-event.png`). | Atomic Add Seats dialog with projected total (`12-add-seats.png`). | Delete Event confirmation with booking guard (`13-delete-event.png`). |
+
+### Responsive Mobile Experience
+
+| Mobile Homepage & Categories | Mobile Digital Ticket Wallet |
+|---|---|
+| ![Mobile Eventora homepage showing hero actions, search controls, and two-column category tiles](screenshots/14-mobile-homepage.png) | ![Mobile My Bookings screen showing stacked summary cards and digital ticket card](screenshots/15-mobile-tickets.png) |
+| Responsive mobile discovery and category grid (`14-mobile-homepage.png`). | Responsive mobile booking summary and ticket card (`15-mobile-tickets.png`). |
 
 ---
 
