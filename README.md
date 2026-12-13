@@ -136,7 +136,6 @@ event-ticket-booking/
 │   ├── package.json
 │   ├── tsconfig.json
 │   └── vite.config.ts
-├── prompts/                     # Reserved for original AI conversation histories (S6)
 ├── screenshots/                 # Verified application screenshots
 ├── .gitignore
 └── README.md
@@ -584,10 +583,25 @@ To maintain complete accuracy rather than fabricating or rewriting published his
 
 ## Original AI Conversation Histories
 
-Original AI conversation records will be collected and organized into the root `prompts/` directory during **Milestone S6**:
-- **Antigravity / Gemini:** Three full original `.jsonl` session transcripts (initial setup, main frontend/UI development, and compliance/documentation) have been located outside the repository and preserved without alteration pending S6 packaging.
-- **ChatGPT:** Collection of original conversation share links / exports is in progress.
-- **Amazon Q:** Original conversation logs are unavailable and will not be reconstructed or fabricated.
+This public repository showcases the Eventora application,
+automated tests, screenshots and technical documentation.
+
+The private assessment submission contains the same application
+source code, together with three original Gemini / Antigravity
+session transcripts (1,821 JSONL records) and 19 associated
+media attachments, with targeted privacy redactions.
+
+These conversation records are intentionally excluded from
+the public repository to protect privacy.
+
+A complete ChatGPT conversation export was not available
+for inclusion. Original Amazon Q conversation records are
+also unavailable. No missing conversations have been
+reconstructed or fabricated.
+
+These limitations and the historical AI attribution gaps
+are documented in the private assessment submission.
+Full conversation-history compliance is not claimed.
 
 ---
 
