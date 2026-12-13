@@ -248,4 +248,30 @@ describe("AppLayout", () => {
     expect(within(header).getByText(longName).className).toContain("truncate");
     expect(within(header).getByText(longEmail).className).toContain("truncate");
   });
+
+  it("closes the mobile navigation drawer and invokes logout when mobile Log out is clicked", async () => {
+    const user = userEvent.setup();
+    const logoutMock = vi.fn();
+    setAuth({ logout: logoutMock });
+
+    renderLayout("/");
+
+    await user.click(
+      screen.getByRole("button", { name: /open navigation menu/i })
+    );
+
+    const mobileNav = screen.getByRole("navigation", {
+      name: /mobile navigation/i,
+    });
+    const mobileDrawer = mobileNav.parentElement!;
+
+    await user.click(
+      within(mobileDrawer).getByRole("button", { name: /log out/i })
+    );
+
+    expect(logoutMock).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("navigation", { name: /mobile navigation/i })
+    ).not.toBeInTheDocument();
+  });
 });

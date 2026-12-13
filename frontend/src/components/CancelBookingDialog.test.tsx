@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -131,5 +132,85 @@ describe("CancelBookingDialog", () => {
     expect(
       screen.getByRole("button", { name: /confirm cancellation/i })
     ).toBeDisabled();
+  });
+
+  it("traps forward Tab and reverse Shift+Tab keyboard focus inside the dialog", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <CancelBookingDialog
+        booking={booking}
+        isSubmitting={false}
+        confirmationDisabled={false}
+        error={null}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    const closeButton = screen.getByRole("button", {
+      name: /close cancellation dialog/i,
+    });
+    const keepButton = screen.getByRole("button", {
+      name: /keep booking/i,
+    });
+    const confirmButton = screen.getByRole("button", {
+      name: /confirm cancellation/i,
+    });
+
+    expect(keepButton).toHaveFocus();
+
+    await user.tab();
+    expect(confirmButton).toHaveFocus();
+
+    await user.tab();
+    expect(closeButton).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(confirmButton).toHaveFocus();
+  });
+
+  it("restores keyboard focus to the trigger control when unmounted", async () => {
+    const user = userEvent.setup();
+
+    function DialogHarness() {
+      const [isOpen, setIsOpen] = useState(false);
+
+      return (
+        <div>
+          <button type="button" onClick={() => setIsOpen(true)}>
+            Open cancel trigger
+          </button>
+
+          {isOpen && (
+            <CancelBookingDialog
+              booking={booking}
+              isSubmitting={false}
+              confirmationDisabled={false}
+              error={null}
+              onClose={() => setIsOpen(false)}
+              onConfirm={vi.fn()}
+            />
+          )}
+        </div>
+      );
+    }
+
+    render(<DialogHarness />);
+
+    const trigger = screen.getByRole("button", {
+      name: /open cancel trigger/i,
+    });
+    await user.click(trigger);
+
+    expect(
+      screen.getByRole("button", { name: /keep booking/i })
+    ).toHaveFocus();
+
+    await user.click(
+      screen.getByRole("button", { name: /keep booking/i })
+    );
+
+    expect(trigger).toHaveFocus();
   });
 });

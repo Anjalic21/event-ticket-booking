@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import BookingDialog from "./BookingDialog";
@@ -437,6 +437,57 @@ describe("BookingDialog", () => {
       expect(poster).toBeInTheDocument();
       expect(poster).toHaveAttribute("alt", "");
       expect(poster).toHaveAttribute("aria-hidden", "true");
+    });
+
+    it("traps forward Tab and reverse Shift+Tab focus within enabled dialog controls", async () => {
+      const { user } = setup();
+
+      const closeButton = screen.getByRole("button", {
+        name: /close booking dialog/i,
+      });
+      const confirm = confirmButton();
+
+      confirm.focus();
+      expect(confirm).toHaveFocus();
+
+      await user.tab();
+      expect(closeButton).toHaveFocus();
+
+      await user.tab({ shift: true });
+      expect(confirm).toHaveFocus();
+    });
+
+    it("blocks booking submission when an upcoming event starts while the dialog remains open", () => {
+      vi.useFakeTimers();
+
+      try {
+        vi.setSystemTime(new Date("2040-06-15T09:59:59.500Z"));
+
+        const soonEvent: Event = {
+          ...event,
+          dateTime: "2040-06-15T10:00:00.000Z",
+        };
+
+        const { props } = setup({ event: soonEvent });
+
+        expect(confirmButton()).toBeEnabled();
+
+        vi.setSystemTime(new Date("2040-06-15T10:00:00.000Z"));
+        fireEvent.click(confirmButton());
+
+        expect(props.onConfirm).not.toHaveBeenCalled();
+
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+
+        expect(
+          screen.getByText("This event has already started.")
+        ).toBeInTheDocument();
+        expect(confirmButton()).toBeDisabled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { EventPoster } from "./EventPoster";
+import { EVENTORA_MEDIA } from "../events/eventVisuals";
 
 describe("EventPoster", () => {
   it("renders a lazy-loaded object-cover poster resolved for the event category", () => {
@@ -57,5 +58,27 @@ describe("EventPoster", () => {
     );
 
     expect(screen.getByText("Art")).toBeInTheDocument();
+  });
+
+  it("handles default poster loading errors for unknown categories without retrying the failed asset", () => {
+    const { container } = render(
+      <EventPoster
+        category="Unlisted Custom Category"
+        alt="Custom Experience"
+      />
+    );
+
+    const img = screen.getByRole("img", { name: "Custom Experience" });
+    expect(img).toHaveAttribute("src", EVENTORA_MEDIA.defaultPoster);
+
+    fireEvent.error(img);
+
+    expect(
+      screen.queryByRole("img", { name: "Custom Experience" })
+    ).not.toBeInTheDocument();
+    expect(container.querySelector("img")).not.toBeInTheDocument();
+    const fallback = container.querySelector('div[aria-hidden="true"]');
+    expect(fallback).toBeInTheDocument();
+    expect(fallback?.className).toContain("bg-gradient-to-br");
   });
 });

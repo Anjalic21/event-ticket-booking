@@ -1,5 +1,6 @@
 import {
   act,
+  fireEvent,
   render,
   screen,
   within,
@@ -985,5 +986,119 @@ describe("My Bookings page — cancellation", () => {
       name: /explore events/i,
     });
     expect(exploreLink).toHaveAttribute("href", "/");
+  });
+
+  it("displays an error recovery state when the booking history payload is malformed", async () => {
+    mockListMyBookings.mockResolvedValueOnce({
+      bookings: null,
+    } as unknown as MyBookingsResponse);
+
+    render(<BookingsPage />);
+
+    expect(
+      await screen.findByText("Invalid booking history response")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  });
+
+  it("reconciles booking history automatically when closing the dialog after an uncertain outcome", async () => {
+    mockCancelBooking.mockRejectedValueOnce(
+      new ApiError(500, "Unable to cancel booking")
+    );
+
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(
+      await within(dialog).findByRole("alert")
+    ).toHaveTextContent(/outcome is uncertain/i);
+
+    await user.click(
+      within(dialog).getByRole("button", { name: /keep booking/i })
+    );
+
+    expect(mockListMyBookings).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+    expect(
+      within(card).getByText(/^cancelled$/i)
+    ).toBeInTheDocument();
+  });
+
+  it("treats malformed cancellation success payloads as uncertain rather than confirmed", async () => {
+    mockCancelBooking.mockResolvedValueOnce({
+      message: "OK",
+      booking: {
+        ...updatedBooking,
+        id: "unexpected-booking-id",
+      },
+    } as unknown as CancelBookingResponse);
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(
+      await within(dialog).findByRole("alert")
+    ).toHaveTextContent(/outcome is uncertain/i);
+    expect(confirmButton(dialog)).toBeDisabled();
+    expect(
+      screen.queryByText("Booking cancelled successfully")
+    ).not.toBeInTheDocument();
+  });
+
+  it("blocks cancellation when the event starts while the confirmation dialog remains open", async () => {
+    vi.useFakeTimers();
+
+    try {
+      vi.setSystemTime(new Date("2040-06-15T09:59:59.500Z"));
+      mockListMyBookings.mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      });
+
+      render(<BookingsPage />);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const card = screen.getByRole("article", {
+        name: confirmedBooking.event.name,
+      });
+
+      fireEvent.click(
+        within(card).getByRole("button", { name: /cancel booking/i })
+      );
+
+      const dialog = screen.getByRole("dialog", {
+        name: /cancel booking/i,
+      });
+
+      vi.setSystemTime(new Date("2040-06-15T10:00:00.000Z"));
+      fireEvent.click(confirmButton(dialog));
+
+      expect(mockCancelBooking).not.toHaveBeenCalled();
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "This booking is no longer eligible for cancellation."
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
