@@ -1,3 +1,5 @@
+import AddSeatsDialog from "../components/AddSeatsDialog";
+import { validateAddSeats } from "../events/addSeatsValidation";
 import DeleteEventDialog from "../components/DeleteEventDialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -11,7 +13,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
-import { listUpcomingEvents, deleteEvent } from "../events/events.api";
+import { listUpcomingEvents, deleteEvent, addSeats } from "../events/events.api";
 import { ApiError } from "../api/client";
 import type { Event } from "../types/event";
 
@@ -75,9 +77,11 @@ function EventSummary({ events }: { events: Event[] }) {
 function AdminEventCard({
   event,
   onDelete,
+  onAddSeats,
 }: {
   event: Event;
   onDelete: (event: Event) => void;
+  onAddSeats: (event: Event) => void;
 }) {
   const soldOut = event.availableSeats === 0;
 
@@ -161,8 +165,8 @@ function AdminEventCard({
 
         <button
           type="button"
-          disabled
-          className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-400"
+          onClick={() => onAddSeats(event)}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 px-3 py-2.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Add Seats
@@ -185,6 +189,26 @@ function AdminDashboard({ token }: { token: string }) {
   const requestId = useRef(0);
   const deletionOperation = useRef(0);
   const deletionLock = useRef(false);
+  const additionOperation = useRef(0);
+  const additionLock = useRef(false);
+
+  const [additionEvent, setAdditionEvent] =
+    useState<Event | null>(null);
+
+  const [isAddingSeats, setIsAddingSeats] =
+    useState(false);
+
+  const [additionError, setAdditionError] =
+    useState<string | null>(null);
+
+  const [additionSuccess, setAdditionSuccess] =
+    useState<string | null>(null);
+
+  const [additionWarning, setAdditionWarning] =
+    useState<string | null>(null);
+
+  const [additionUncertain, setAdditionUncertain] =
+    useState(false);
 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletionError, setDeletionError] =
@@ -243,18 +267,24 @@ function AdminDashboard({ token }: { token: string }) {
       requestId.current += 1;
       deletionOperation.current += 1;
       deletionLock.current = false;
+      additionOperation.current += 1;
+      additionLock.current = false;
     };
   }, [loadEvents]);
 
   function handleOpenDelete(event: Event) {
     if (
       selectedEvent ||
+      additionEvent ||
+      additionLock.current ||
       deletionLock.current ||
       fetchState.status !== "success"
     ) {
       return;
     }
 
+    setAdditionSuccess(null);
+    setAdditionWarning(null);
     setDeletionError(null);
     setDeletionSuccess(null);
     setDeletionWarning(null);
@@ -364,8 +394,168 @@ function AdminDashboard({ token }: { token: string }) {
     }
   }
 
+  function handleOpenAddSeats(event: Event) {
+    if (
+      selectedEvent ||
+      additionEvent ||
+      deletionLock.current ||
+      additionLock.current ||
+      fetchState.status !== "success"
+    ) {
+      return;
+    }
+
+    setDeletionSuccess(null);
+    setDeletionWarning(null);
+
+    setAdditionError(null);
+    setAdditionSuccess(null);
+    setAdditionWarning(null);
+    setAdditionUncertain(false);
+    setAdditionEvent(event);
+  }
+
+  function handleCloseAddSeats() {
+    if (additionLock.current) {
+      return;
+    }
+
+    setAdditionEvent(null);
+    setAdditionError(null);
+
+    if (additionUncertain) {
+      setAdditionWarning(
+        "The seat addition outcome is uncertain. Review the refreshed inventory before trying again."
+      );
+
+      setFetchState({ status: "loading" });
+      loadEvents();
+    }
+
+    setAdditionUncertain(false);
+  }
+
+  async function handleConfirmAddSeats(
+    seatCount: number
+  ) {
+    if (
+      !additionEvent ||
+      selectedEvent ||
+      deletionLock.current ||
+      additionLock.current ||
+      additionUncertain ||
+      fetchState.status !== "success"
+    ) {
+      return;
+    }
+
+    const validation = validateAddSeats(
+      String(seatCount),
+      additionEvent.availableSeats
+    );
+
+    if (
+      validation.error !== null ||
+      validation.seatCount !== seatCount
+    ) {
+      setAdditionError(
+        validation.error ?? "Invalid seat quantity."
+      );
+      return;
+    }
+
+    const eventId = additionEvent.id;
+    const currentOperation =
+      ++additionOperation.current;
+
+    additionLock.current = true;
+
+    setIsAddingSeats(true);
+    setAdditionError(null);
+    setAdditionSuccess(null);
+    setAdditionWarning(null);
+
+    try {
+      const response = await addSeats(
+        token,
+        eventId,
+        { seatCount }
+      );
+
+      if (
+        currentOperation !== additionOperation.current
+      ) {
+        return;
+      }
+
+      if (
+        typeof response?.message !== "string" ||
+        !response.message.trim() ||
+        response.event?.id !== eventId ||
+        !Number.isSafeInteger(
+          response.event.availableSeats
+        ) ||
+        response.event.availableSeats < 0 ||
+        response.event.availableSeats > 2147483647
+      ) {
+        throw new Error(
+          "Invalid seat addition response from the server."
+        );
+      }
+
+      setAdditionEvent(null);
+      setAdditionSuccess(response.message);
+
+      setFetchState({ status: "loading" });
+      loadEvents();
+    } catch (error: unknown) {
+      if (
+        currentOperation !== additionOperation.current
+      ) {
+        return;
+      }
+
+      if (
+        error instanceof ApiError &&
+        error.status === 404
+      ) {
+        setAdditionEvent(null);
+        setAdditionWarning(error.message);
+
+        setFetchState({ status: "loading" });
+        loadEvents();
+      } else if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      ) {
+        setAdditionError(error.message);
+      } else {
+        setAdditionUncertain(true);
+
+        const detail =
+          error instanceof Error
+            ? error.message
+            : "Unable to confirm seat addition.";
+
+        setAdditionError(
+          detail +
+          " The seat addition outcome is uncertain. Close this dialog to refresh inventory before trying again."
+        );
+      }
+    } finally {
+      if (
+        currentOperation === additionOperation.current
+      ) {
+        additionLock.current = false;
+        setIsAddingSeats(false);
+      }
+    }
+  }
+
   function handleRetry() {
-    if (deletionLock.current) {
+    if (deletionLock.current || additionLock.current) {
       return;
     }
 
@@ -394,6 +584,24 @@ function AdminDashboard({ token }: { token: string }) {
           Create Event
         </Link>
       </div>
+
+      {additionSuccess && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
+        >
+          {additionSuccess}
+        </div>
+      )}
+
+      {additionWarning && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800"
+        >
+          {additionWarning}
+        </div>
+      )}
 
       {deletionSuccess && (
         <div
@@ -430,7 +638,9 @@ function AdminDashboard({ token }: { token: string }) {
           <p className="font-medium text-red-800">
             {deletionSuccess
               ? "Your deletion was successful, but we could not refresh the event list. Retry to update your events."
-              : fetchState.message}
+              : additionSuccess
+                ? "Your seat addition was successful, but we could not refresh the event list. Retry to update your events."
+                : fetchState.message}
           </p>
 
           <button
@@ -471,11 +681,26 @@ function AdminDashboard({ token }: { token: string }) {
                   key={event.id}
                   event={event}
                   onDelete={handleOpenDelete}
+                  onAddSeats={handleOpenAddSeats}
                 />
               ))}
             </div>
           )}
         </>
+      )}
+
+      {additionEvent && (
+        <AddSeatsDialog
+          key={additionEvent.id}
+          event={additionEvent}
+          isSubmitting={isAddingSeats}
+          confirmationDisabled={additionUncertain}
+          error={additionError}
+          onClose={handleCloseAddSeats}
+          onConfirm={(seatCount) =>
+            void handleConfirmAddSeats(seatCount)
+          }
+        />
       )}
 
       {selectedEvent && (
