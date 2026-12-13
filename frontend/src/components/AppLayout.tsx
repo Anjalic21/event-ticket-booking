@@ -5,12 +5,12 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
-  Ticket,
   TicketCheck,
   X,
 } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
+import { BrandLogo } from "./BrandLogo";
 
 function navLinkClassName({ isActive }: { isActive: boolean }) {
   return `inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${
@@ -35,20 +35,15 @@ export function AppLayout() {
   const isAdmin = user?.role === "ADMIN";
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-[var(--color-surface-light)] text-[var(--color-text-primary)]">
+      <header className="sticky top-0 z-20 border-b border-[var(--color-border-subtle)] bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
             <Link
               to="/"
-              className="flex items-center gap-2.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              className="flex items-center rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-                <Ticket className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="text-base font-bold tracking-tight text-slate-900">
-                Event Ticket Booking
-              </span>
+              <BrandLogo tone="light" size="sm" />
             </Link>
 
             <nav

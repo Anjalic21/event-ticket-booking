@@ -65,7 +65,7 @@ describe("AppLayout", () => {
   it("renders branding, primary navigation links, user details, logout button, and child outlet", () => {
     renderLayout("/");
 
-    expect(screen.getByText("Event Ticket Booking")).toBeInTheDocument();
+    expect(screen.getByText("Eventora")).toBeInTheDocument();
 
     const primaryNav = screen.getByRole("navigation", {
       name: /primary navigation/i,

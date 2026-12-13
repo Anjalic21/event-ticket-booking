@@ -53,7 +53,7 @@ describe("App routing and authentication integration", () => {
   it("displays application branding and redirects unauthenticated users from protected routes to login", () => {
     renderAppAt("/bookings");
 
-    expect(screen.getByText("Event Ticket Booking")).toBeInTheDocument();
+    expect(screen.getByText("Eventora")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /welcome back/i })
     ).toBeInTheDocument();
