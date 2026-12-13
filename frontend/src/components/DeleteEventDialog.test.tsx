@@ -413,4 +413,14 @@ describe("Delete Event dialog accessibility", () => {
       trigger.remove();
     }
   });
+
+  it("renders the decorative category poster thumbnail inside the delete confirmation dialog", () => {
+    setup();
+
+    const dialog = screen.getByRole("dialog", { name: /^delete event$/i });
+    const poster = dialog.querySelector("img");
+    expect(poster).toBeInTheDocument();
+    expect(poster).toHaveAttribute("alt", "");
+    expect(poster).toHaveAttribute("aria-hidden", "true");
+  });
 });

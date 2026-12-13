@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 
+import { EventPoster } from "./EventPoster";
+import { resolveEventVisuals } from "../events/eventVisuals";
 import type { Event } from "../types/event";
 
 export interface DeleteEventDialogProps {
@@ -170,8 +172,10 @@ export default function DeleteEventDialog({
     }
   }
 
+  const visuals = resolveEventVisuals(event.category);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#100D1C]/65 p-4 backdrop-blur-sm">
       <div
         ref={dialogRef}
         role="dialog"
@@ -179,10 +183,10 @@ export default function DeleteEventDialog({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl outline-none sm:p-7"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-border-subtle)] bg-white p-5 shadow-2xl outline-none sm:p-7"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-[var(--color-status-error)]">
             <AlertTriangle
               size={22}
               aria-hidden="true"
@@ -191,7 +195,7 @@ export default function DeleteEventDialog({
 
           <h2
             id={titleId}
-            className="flex-1 text-xl font-bold text-slate-900"
+            className="flex-1 font-display text-xl font-bold text-[var(--color-text-primary)]"
           >
             Delete Event
           </h2>
@@ -201,10 +205,10 @@ export default function DeleteEventDialog({
             aria-label="Close deletion dialog"
             disabled={isSubmitting}
             onClick={handleClose}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-light)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
           >
             <X
-              size={22}
+              size={20}
               aria-hidden="true"
             />
           </button>
@@ -212,55 +216,68 @@ export default function DeleteEventDialog({
 
         <p
           id={descriptionId}
-          className="mt-5 text-sm text-slate-600"
+          className="mt-4 text-sm leading-relaxed text-[var(--color-text-secondary)]"
         >
           Are you sure you want to permanently
           delete this event?
         </p>
 
-        <div className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <h3 className="break-words font-semibold text-slate-900">
-            {event.name}
-          </h3>
-
-          <p className="break-words text-sm text-slate-500">
-            {event.eventCode}
-          </p>
-
-          <div className="flex items-start gap-2 text-sm text-slate-600">
-            <MapPin
-              className="mt-0.5 h-4 w-4 shrink-0"
-              aria-hidden="true"
+        <div className="mt-5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] p-4">
+          <div className="flex items-start gap-3.5">
+            <EventPoster
+              category={event.category}
+              decorative
+              aspectRatio="square"
+              loading="eager"
+              className="h-16 w-16 shrink-0 rounded-xl"
             />
 
-            <span className="break-words">
-              {event.venue}
-            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${visuals.badgeClassName}`}
+                >
+                  {event.category}
+                </span>
+                <span className="break-words font-mono text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                  {event.eventCode}
+                </span>
+              </div>
+
+              <h3 className="font-display break-words text-base font-bold text-[var(--color-text-primary)]">
+                {event.name}
+              </h3>
+
+              <div className="flex items-start gap-1.5 text-xs text-[var(--color-text-secondary)]">
+                <MapPin
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="break-words">{event.venue}</span>
+              </div>
+
+              <div className="flex items-start gap-1.5 text-xs text-[var(--color-text-secondary)]">
+                <CalendarDays
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{formatDateTime(event.dateTime)}</span>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-start gap-2 text-sm text-slate-600">
-            <CalendarDays
-              className="mt-0.5 h-4 w-4 shrink-0"
-              aria-hidden="true"
-            />
-
-            <span>
-              {formatDateTime(event.dateTime)}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-3 text-sm">
-            <span className="text-slate-600">
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3 text-sm">
+            <span className="font-medium text-[var(--color-text-secondary)]">
               Available seats
             </span>
 
-            <strong className="text-slate-900">
+            <strong className="font-display text-base font-bold text-[var(--color-text-primary)] tabular-nums">
               {event.availableSeats}
             </strong>
           </div>
         </div>
 
-        <div className="mt-4 space-y-2 text-sm text-red-700">
+        <div className="mt-4 space-y-1.5 rounded-xl border border-red-200 bg-red-50/70 p-3.5 text-xs font-medium text-red-800">
           <p>
             This action cannot be undone.
           </p>
@@ -273,7 +290,7 @@ export default function DeleteEventDialog({
         {error && (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
           >
             {error}
           </div>
@@ -282,7 +299,7 @@ export default function DeleteEventDialog({
         {isSubmitting && (
           <p
             role="status"
-            className="mt-4 text-sm font-medium text-indigo-700"
+            className="mt-4 text-sm font-medium text-[var(--color-brand-primary)]"
           >
             Deleting event. Please wait...
           </p>
@@ -294,7 +311,7 @@ export default function DeleteEventDialog({
             type="button"
             disabled={isSubmitting}
             onClick={handleClose}
-            className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+            className="min-h-[44px] rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-50 motion-reduce:transition-none"
           >
             Keep Event
           </button>
@@ -306,7 +323,7 @@ export default function DeleteEventDialog({
               confirmationDisabled
             }
             onClick={handleConfirm}
-            className="rounded-xl bg-red-700 px-4 py-3 font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-[44px] rounded-xl bg-[var(--color-status-error)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
           >
             {isSubmitting
               ? "Deleting..."

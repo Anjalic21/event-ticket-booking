@@ -12,6 +12,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 
 import {
@@ -862,5 +863,26 @@ describe("Create Event submission safety regression", () => {
     await act(async () => {
       pending.resolve(response);
     });
+  });
+
+  it("renders Eventora Studio branding and updates Live Event Preview while typing", () => {
+    render(<TestApp />);
+
+    expect(screen.getByText("Eventora Studio")).toBeInTheDocument();
+
+    const preview = screen.getByRole("complementary", {
+      name: /live event preview/i,
+    });
+    expect(within(preview).getByText("Untitled Event")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/event name/i), {
+      target: { value: "Jazz Under Stars" },
+    });
+    fireEvent.change(screen.getByLabelText(/category/i), {
+      target: { value: "Music" },
+    });
+
+    expect(within(preview).getByText("Jazz Under Stars")).toBeInTheDocument();
+    expect(within(preview).getByText("Music")).toBeInTheDocument();
   });
 });

@@ -20,6 +20,7 @@ export interface EventFormProps {
   isSubmitting: boolean;
   submissionDisabled?: boolean;
   submitError: string | null;
+  onValuesChange?: (values: EventFormValues) => void;
   onSubmit: (input: CreateEventInput) => void;
   onCancel: () => void;
 }
@@ -57,6 +58,7 @@ const FIELDS: FieldConfig[] = [
     label: "Event Name",
     type: "text",
     placeholder: "Summer Music Festival",
+    fullWidth: true,
   },
   {
     name: "venue",
@@ -75,7 +77,6 @@ const FIELDS: FieldConfig[] = [
     label: "Event Date and Time",
     type: "datetime-local",
     helpText: "Enter the date and time in your local timezone.",
-    fullWidth: true,
   },
   {
     name: "ticketPrice",
@@ -95,12 +96,39 @@ const FIELDS: FieldConfig[] = [
   },
 ];
 
+const FIELD_MAP = new Map<keyof EventFormValues, FieldConfig>(
+  FIELDS.map((field) => [field.name, field])
+);
+
+const FORM_SECTIONS: {
+  title: string;
+  description: string;
+  fieldNames: (keyof EventFormValues)[];
+}[] = [
+  {
+    title: "Event information",
+    description: "Core event identity and discovery category.",
+    fieldNames: ["eventCode", "category", "name"],
+  },
+  {
+    title: "Schedule and location",
+    description: "Where and when guests will experience the event.",
+    fieldNames: ["venue", "dateTime"],
+  },
+  {
+    title: "Pricing and inventory",
+    description: "Ticket pricing and starting seat availability.",
+    fieldNames: ["ticketPrice", "availableSeats"],
+  },
+];
+
 export function EventForm({
   mode,
   initialValues,
   isSubmitting,
   submissionDisabled = false,
   submitError,
+  onValuesChange,
   onSubmit,
   onCancel,
 }: EventFormProps) {
@@ -134,10 +162,13 @@ export function EventForm({
       return;
     }
 
-    setValues((previous) => ({
-      ...previous,
+    const nextValues: EventFormValues = {
+      ...values,
       [field]: value,
-    }));
+    };
+
+    setValues(nextValues);
+    onValuesChange?.(nextValues);
 
     setErrors((previous) => ({
       ...previous,
@@ -189,14 +220,14 @@ export function EventForm({
       aria-busy={isSubmitting}
       onSubmit={handleSubmit}
       noValidate
-      className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8"
+      className="space-y-6 rounded-2xl border border-[var(--color-border-subtle)] bg-white p-5 shadow-[var(--shadow-card)] sm:p-8"
     >
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">
+        <h2 className="font-display text-lg font-bold text-[var(--color-text-primary)]">
           Event Details
         </h2>
 
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
           Complete all required fields to{" "}
           {isCreateMode
             ? "create your event."
@@ -210,7 +241,7 @@ export function EventForm({
           className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
         >
           <AlertCircle
-            className="mt-0.5 h-5 w-5 shrink-0"
+            className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-status-error)]"
             aria-hidden="true"
           />
 
@@ -218,94 +249,116 @@ export function EventForm({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        {FIELDS.map((field) => {
-          const inputId = `${formId}-${field.name}`;
-          const errorId = `${inputId}-error`;
-          const helpId = `${inputId}-help`;
-
-          const error = errors[field.name];
-
-          const describedBy = error
-            ? errorId
-            : field.helpText
-              ? helpId
-              : undefined;
-
-          return (
-            <div
-              key={field.name}
-              className={
-                field.fullWidth
-                  ? "min-w-0 sm:col-span-2"
-                  : "min-w-0"
-              }
-            >
-              <label
-                htmlFor={inputId}
-                className="block text-sm font-medium text-slate-700"
-              >
-                {field.label}
-
-                <span
-                  aria-hidden="true"
-                  className="ml-1 text-red-500"
-                >
-                  *
-                </span>
-              </label>
-
-              <input
-                id={inputId}
-                name={field.name}
-                type={field.type}
-                inputMode={field.inputMode}
-                placeholder={field.placeholder}
-                value={values[field.name]}
-                onChange={(event) => {
-                  handleFieldChange(
-                    field.name,
-                    event.target.value
-                  );
-                }}
-                required
-                disabled={isSubmitting}
-                aria-invalid={Boolean(error)}
-                aria-describedby={describedBy}
-                className={`mt-1.5 block min-w-0 w-full rounded-lg border bg-white px-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-70 ${
-                  error
-                    ? "border-red-300 focus:border-red-500 focus:ring-red-200"
-                    : "border-slate-300 focus:border-indigo-500 focus:ring-indigo-200"
-                }`}
-              />
-
-              {error ? (
-                <p
-                  id={errorId}
-                  className="mt-1.5 text-sm text-red-600"
-                >
-                  {error}
-                </p>
-              ) : field.helpText ? (
-                <p
-                  id={helpId}
-                  className="mt-1.5 text-xs text-slate-500"
-                >
-                  {field.helpText}
-                </p>
-              ) : null}
+      <div className="space-y-6">
+        {FORM_SECTIONS.map((section) => (
+          <fieldset
+            key={section.title}
+            className="space-y-4 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)]/60 p-4 sm:p-5"
+          >
+            <div className="border-b border-[var(--color-border-subtle)] pb-2.5">
+              <legend className="font-display text-sm font-bold text-[var(--color-text-primary)]">
+                {section.title}
+              </legend>
+              <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                {section.description}
+              </p>
             </div>
-          );
-        })}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {section.fieldNames.map((fieldName) => {
+                const field = FIELD_MAP.get(fieldName);
+                if (!field) {
+                  return null;
+                }
+
+                const inputId = `${formId}-${field.name}`;
+                const errorId = `${inputId}-error`;
+                const helpId = `${inputId}-help`;
+                const error = errors[field.name];
+
+                const describedBy = error
+                  ? errorId
+                  : field.helpText
+                    ? helpId
+                    : undefined;
+
+                return (
+                  <div
+                    key={field.name}
+                    className={
+                      field.fullWidth
+                        ? "min-w-0 sm:col-span-2"
+                        : "min-w-0"
+                    }
+                  >
+                    <label
+                      htmlFor={inputId}
+                      className="block text-sm font-semibold text-[var(--color-text-primary)]"
+                    >
+                      {field.label}
+
+                      <span
+                        aria-hidden="true"
+                        className="ml-1 text-[var(--color-status-error)]"
+                      >
+                        *
+                      </span>
+                    </label>
+
+                    <input
+                      id={inputId}
+                      name={field.name}
+                      type={field.type}
+                      inputMode={field.inputMode}
+                      placeholder={field.placeholder}
+                      value={values[field.name]}
+                      onChange={(event) => {
+                        handleFieldChange(
+                          field.name,
+                          event.target.value
+                        );
+                      }}
+                      required
+                      disabled={isSubmitting}
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={describedBy}
+                      className={`mt-1.5 block min-h-[44px] w-full min-w-0 rounded-xl border bg-white px-3.5 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-70 motion-reduce:transition-none ${
+                        error
+                          ? "border-red-300 focus:border-[var(--color-status-error)] focus:ring-red-200"
+                          : "border-[var(--color-border-subtle)] focus:border-[var(--color-brand-secondary)] focus:ring-[var(--color-brand-secondary)]/25"
+                      }`}
+                    />
+
+                    {error ? (
+                      <p
+                        id={errorId}
+                        className="mt-1.5 text-sm font-medium text-[var(--color-status-error)]"
+                      >
+                        {error}
+                      </p>
+                    ) : field.helpText ? (
+                      <p
+                        id={helpId}
+                        className="mt-1.5 text-xs text-[var(--color-text-secondary)]"
+                      >
+                        {field.helpText}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
+        ))}
       </div>
 
       {isSubmitting && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg bg-indigo-50 px-4 py-3 text-sm text-indigo-700"
+          className="flex items-center gap-2 rounded-xl border border-[#6D28D9]/20 bg-[#6D28D9]/5 px-4 py-3 text-sm font-medium text-[var(--color-brand-primary)]"
         >
           <Loader2
-            className="h-4 w-4 animate-spin"
+            className="h-4 w-4 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
           />
 
@@ -313,12 +366,12 @@ export function EventForm({
         </div>
       )}
 
-      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-3 border-t border-[var(--color-border-subtle)] pt-6 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={handleCancel}
           disabled={isSubmitting}
-          className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-[44px] rounded-xl border border-[var(--color-border-subtle)] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
         >
           Cancel
         </button>
@@ -326,11 +379,11 @@ export function EventForm({
         <button
           type="submit"
           disabled={isSubmitting || submissionDisabled}
-          className="flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--color-brand-primary)] px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
         >
           {isSubmitting && (
             <Loader2
-              className="h-4 w-4 animate-spin"
+              className="h-4 w-4 animate-spin motion-reduce:animate-none"
               aria-hidden="true"
             />
           )}

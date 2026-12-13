@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { EventForm } from "./EventForm";
+import { EventFormPreview } from "./EventFormPreview";
 
 import {
   listUpcomingEvents,
@@ -91,6 +92,9 @@ export function EditEventLoader({
   const [submissionBlocked, setSubmissionBlocked] =
     useState(false);
 
+  const [draftValues, setDraftValues] =
+    useState<EventFormValues | null>(null);
+
   useEffect(() => {
     return () => {
       operationId.current += 1;
@@ -140,6 +144,7 @@ export function EditEventLoader({
 
         const values = eventToFormValues(event);
 
+        setDraftValues(values);
         setLoadState({
           status: "success",
           event,
@@ -296,9 +301,9 @@ export function EditEventLoader({
     return (
       <div
         role="status"
-        className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs"
+        className="rounded-2xl border border-[var(--color-border-subtle)] bg-white p-8 text-center shadow-[var(--shadow-card)]"
       >
-        <p className="text-sm text-slate-600">
+        <p className="text-sm font-medium text-[var(--color-text-secondary)]">
           Loading event details...
         </p>
       </div>
@@ -309,9 +314,9 @@ export function EditEventLoader({
     return (
       <div
         role="alert"
-        className="rounded-2xl border border-amber-200 bg-amber-50 p-6"
+        className="rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-xs"
       >
-        <h2 className="font-semibold text-amber-900">
+        <h2 className="font-display font-semibold text-amber-900">
           Event not found
         </h2>
 
@@ -326,9 +331,9 @@ export function EditEventLoader({
 
   if (loadState.status === "error") {
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-6 shadow-xs">
         <div role="alert">
-          <h2 className="font-semibold text-red-900">
+          <h2 className="font-display font-semibold text-red-900">
             Unable to load event
           </h2>
 
@@ -340,7 +345,7 @@ export function EditEventLoader({
         <button
           type="button"
           onClick={handleRetry}
-          className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+          className="mt-4 min-h-[44px] rounded-xl bg-[var(--color-brand-primary)] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-brand-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-secondary)] focus:ring-offset-2 motion-reduce:transition-none"
         >
           Retry
         </button>
@@ -348,18 +353,29 @@ export function EditEventLoader({
     );
   }
 
+  const previewValues = draftValues ?? loadState.values;
+
   return (
-    <EventForm
-      key={loadState.event.id}
-      mode="edit"
-      initialValues={loadState.values}
-      isSubmitting={isSubmitting}
-      submissionDisabled={submissionBlocked}
-      submitError={submitError}
-      onSubmit={(input) => {
-        void handleUpdate(input);
-      }}
-      onCancel={handleCancel}
-    />
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+      <div className="min-w-0 lg:col-span-7">
+        <EventForm
+          key={loadState.event.id}
+          mode="edit"
+          initialValues={loadState.values}
+          isSubmitting={isSubmitting}
+          submissionDisabled={submissionBlocked}
+          submitError={submitError}
+          onValuesChange={setDraftValues}
+          onSubmit={(input) => {
+            void handleUpdate(input);
+          }}
+          onCancel={handleCancel}
+        />
+      </div>
+
+      <div className="min-w-0 lg:col-span-5 lg:sticky lg:top-24">
+        <EventFormPreview values={previewValues} />
+      </div>
+    </div>
   );
 }

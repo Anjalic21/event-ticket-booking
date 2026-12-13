@@ -11,6 +11,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 
 import {
@@ -1189,5 +1190,22 @@ describe("Edit Event update session safety", () => {
     await screen.findByRole("heading", {
       name: /manage events/i,
     });
+  });
+
+  it("renders Eventora Studio branding and populates Live Event Preview during edit", async () => {
+    await renderLoadedEditPage();
+
+    expect(screen.getByText("Eventora Studio")).toBeInTheDocument();
+
+    const preview = screen.getByRole("complementary", {
+      name: /live event preview/i,
+    });
+    expect(within(preview).getByText(eventA.name)).toBeInTheDocument();
+
+    changeEventName();
+
+    expect(
+      within(preview).getByText("Updated Music Festival")
+    ).toBeInTheDocument();
   });
 });

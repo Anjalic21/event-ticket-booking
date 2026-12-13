@@ -454,4 +454,14 @@ describe("Add Seats dialog accessibility", () => {
         previousOverflow;
     }
   });
+
+  it("renders the decorative category poster thumbnail inside the add-seats dialog", () => {
+    setup();
+
+    const dialog = screen.getByRole("dialog", { name: /^add seats$/i });
+    const poster = dialog.querySelector("img");
+    expect(poster).toBeInTheDocument();
+    expect(poster).toHaveAttribute("alt", "");
+    expect(poster).toHaveAttribute("aria-hidden", "true");
+  });
 });

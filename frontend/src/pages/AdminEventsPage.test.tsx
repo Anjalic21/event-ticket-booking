@@ -2325,4 +2325,30 @@ describe("Administrator seat addition safety regression", () => {
     expect(mockList).toHaveBeenCalledTimes(2);
     expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
   });
+
+  it("renders Eventora Studio branding, decorative category artwork on admin cards, and empty-state creation CTA", async () => {
+    mockList
+      .mockResolvedValueOnce({ events: [eventA] })
+      .mockResolvedValueOnce({ events: [] });
+
+    const { rerender } = renderPage();
+
+    expect(screen.getByText("Eventora Studio")).toBeInTheDocument();
+
+    const card = await screen.findByRole("article", {
+      name: eventA.name,
+    });
+    const poster = card.querySelector("img");
+    expect(poster).toBeInTheDocument();
+    expect(poster).toHaveAttribute("alt", "");
+    expect(poster).toHaveAttribute("aria-hidden", "true");
+
+    setAuth(TOKEN_B);
+    rerender(page());
+
+    const emptyCreateCta = await screen.findByRole("link", {
+      name: /create your first event/i,
+    });
+    expect(emptyCreateCta).toHaveAttribute("href", "/admin/events/new");
+  });
 });

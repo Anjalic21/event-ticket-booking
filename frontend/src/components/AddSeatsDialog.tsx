@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 
 import { validateAddSeats } from "../events/addSeatsValidation";
+import { EventPoster } from "./EventPoster";
+import { resolveEventVisuals } from "../events/eventVisuals";
 import type { Event } from "../types/event";
 
 export interface AddSeatsDialogProps {
@@ -226,8 +228,10 @@ export default function AddSeatsDialog({
     onConfirm(seatCount);
   }
 
+  const visuals = resolveEventVisuals(event.category);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#100D1C]/65 p-4 backdrop-blur-sm">
       <div
         ref={dialogRef}
         role="dialog"
@@ -235,16 +239,16 @@ export default function AddSeatsDialog({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl outline-none sm:p-7"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-border-subtle)] bg-white p-5 shadow-2xl outline-none sm:p-7"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#6D28D9]/10 text-[var(--color-brand-primary)]">
             <Plus size={22} aria-hidden="true" />
           </div>
 
           <h2
             id={titleId}
-            className="flex-1 text-xl font-bold text-slate-900"
+            className="flex-1 font-display text-xl font-bold text-[var(--color-text-primary)]"
           >
             Add Seats
           </h2>
@@ -254,39 +258,58 @@ export default function AddSeatsDialog({
             aria-label="Close add seats dialog"
             disabled={isSubmitting}
             onClick={handleClose}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-light)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
           >
-            <X size={22} aria-hidden="true" />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         <p
           id={descriptionId}
-          className="mt-4 text-sm text-slate-600"
+          className="mt-4 text-sm text-[var(--color-text-secondary)]"
         >
           Increase the available ticket inventory
           for this event.
         </p>
 
-        <section className="my-5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <h3 className="break-words font-semibold text-slate-900">
-            {event.name}
-          </h3>
+        <section className="my-5 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] p-4">
+          <div className="flex items-start gap-3.5">
+            <EventPoster
+              category={event.category}
+              decorative
+              aspectRatio="square"
+              loading="eager"
+              className="h-16 w-16 shrink-0 rounded-xl"
+            />
 
-          <p className="break-words text-sm text-slate-500">
-            {event.eventCode}
-          </p>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${visuals.badgeClassName}`}
+                >
+                  {event.category}
+                </span>
+                <span className="break-words font-mono text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                  {event.eventCode}
+                </span>
+              </div>
 
-          <p className="break-words text-sm text-slate-600">
-            {event.venue}
-          </p>
+              <h3 className="font-display break-words text-base font-bold text-[var(--color-text-primary)]">
+                {event.name}
+              </h3>
 
-          <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-3 text-sm">
-            <span className="text-slate-600">
+              <p className="break-words text-xs text-[var(--color-text-secondary)]">
+                {event.venue}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3 text-sm">
+            <span className="font-medium text-[var(--color-text-secondary)]">
               Current available seats
             </span>
 
-            <strong className="text-slate-900">
+            <strong className="font-display text-base font-bold text-[var(--color-text-primary)] tabular-nums">
               {event.availableSeats}
             </strong>
           </div>
@@ -301,7 +324,7 @@ export default function AddSeatsDialog({
           <div>
             <label
               htmlFor={quantityId}
-              className="mb-2 block text-sm font-semibold text-slate-700"
+              className="mb-2 block text-sm font-semibold text-[var(--color-text-primary)]"
             >
               Number of seats to add
             </label>
@@ -312,9 +335,9 @@ export default function AddSeatsDialog({
                 aria-label="Decrease quantity"
                 disabled={!canDecrease}
                 onClick={() => changeQuantity(-1)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
               >
-                <Minus size={20} aria-hidden="true" />
+                <Minus size={18} aria-hidden="true" />
               </button>
 
               <input
@@ -340,7 +363,7 @@ export default function AddSeatsDialog({
                     );
                   }
                 }}
-                className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-center font-semibold text-slate-900 focus:border-indigo-600 focus:outline-2 focus:outline-indigo-600 disabled:bg-slate-100"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-light)] px-3 text-center font-display text-base font-bold text-[var(--color-text-primary)] tabular-nums focus:border-[var(--color-brand-secondary)] focus:bg-white focus:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:bg-slate-100"
               />
 
               <button
@@ -348,9 +371,9 @@ export default function AddSeatsDialog({
                 aria-label="Increase quantity"
                 disabled={!canIncrease}
                 onClick={() => changeQuantity(1)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-40"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--color-border-subtle)] bg-white text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-40 motion-reduce:transition-none"
               >
-                <Plus size={20} aria-hidden="true" />
+                <Plus size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -358,28 +381,28 @@ export default function AddSeatsDialog({
               <p
                 id={errorId}
                 role="alert"
-                className="mt-2 text-sm text-red-700"
+                className="mt-2 text-sm font-medium text-[var(--color-status-error)]"
               >
                 {validation.error}
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
-            <span className="font-medium text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/75 px-4 py-3.5">
+            <span className="text-sm font-semibold text-emerald-950">
               Projected available seats
             </span>
 
             <span
               data-testid="projected-available-seats"
               aria-live="polite"
-              className="break-all text-xl font-bold text-indigo-700"
+              className="break-all font-display text-2xl font-extrabold text-[var(--color-status-success)] tabular-nums"
             >
               {validation.projectedAvailableSeats ?? "—"}
             </span>
           </div>
 
-          <div className="space-y-1 text-sm text-slate-600">
+          <div className="space-y-1 text-xs font-medium text-[var(--color-text-secondary)]">
             <p>
               Existing bookings will remain unchanged.
             </p>
@@ -393,7 +416,7 @@ export default function AddSeatsDialog({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
               {error}
             </div>
@@ -402,7 +425,7 @@ export default function AddSeatsDialog({
           {isSubmitting && (
             <p
               role="status"
-              className="text-sm font-medium text-indigo-700"
+              className="text-sm font-medium text-[var(--color-brand-primary)]"
             >
               Adding seats. Please wait...
             </p>
@@ -413,7 +436,7 @@ export default function AddSeatsDialog({
               type="button"
               disabled={isSubmitting}
               onClick={handleClose}
-              className="rounded-xl border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+              className="min-h-[44px] rounded-xl border border-[var(--color-border-subtle)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-light)] focus-visible:outline-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:opacity-50 motion-reduce:transition-none"
             >
               Cancel
             </button>
@@ -421,7 +444,7 @@ export default function AddSeatsDialog({
             <button
               type="submit"
               disabled={!canConfirm}
-              className="rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] rounded-xl bg-[var(--color-brand-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[var(--color-brand-primary-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-brand-secondary)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
             >
               {isSubmitting
                 ? "Adding seats..."

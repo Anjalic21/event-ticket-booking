@@ -10,18 +10,30 @@ import {
   useParams,
 } from "react-router-dom";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
 import { ApiError } from "../api/client";
 import { EventForm } from "../components/EventForm";
+import { EventFormPreview } from "../components/EventFormPreview";
 import { EditEventLoader } from "../components/EditEventLoader";
 import { createEvent } from "../events/events.api";
+import type { EventFormValues } from "../events/eventFormValidation";
 
 import type {
   CreateEventInput,
   EventMutationResponse,
 } from "../types/event";
+
+const EMPTY_PREVIEW_VALUES: EventFormValues = {
+  eventCode: "",
+  name: "",
+  venue: "",
+  category: "",
+  dateTime: "",
+  ticketPrice: "",
+  availableSeats: "",
+};
 
 interface AdminEventFormPageProps {
   mode: "create" | "edit";
@@ -52,11 +64,11 @@ function PageHeader({
   const isEdit = mode === "edit";
 
   return (
-    <div>
+    <div className="space-y-3">
       {isSubmitting ? (
         <span
           aria-disabled="true"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400"
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-medium text-slate-400"
         >
           <ArrowLeft
             className="h-4 w-4"
@@ -67,7 +79,7 @@ function PageHeader({
       ) : (
         <Link
           to="/admin"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-500 focus:outline-none focus:underline"
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-semibold text-[var(--color-brand-primary)] transition-colors hover:text-[var(--color-brand-primary-hover)] focus:outline-none focus:underline motion-reduce:transition-none"
         >
           <ArrowLeft
             className="h-4 w-4"
@@ -77,15 +89,26 @@ function PageHeader({
         </Link>
       )}
 
-      <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-        {isEdit ? "Edit Event" : "Create Event"}
-      </h1>
+      <div className="space-y-1.5">
+        <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[var(--color-brand-primary)]">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Eventora Studio</span>
+          <span aria-hidden="true">•</span>
+          <span className="text-[var(--color-text-secondary)]">
+            Administrator workspace
+          </span>
+        </p>
 
-      <p className="mt-1 text-sm text-slate-600">
-        {isEdit
-          ? `Update details for event ${eventId ?? ""}.`
-          : "Add a new upcoming event to the catalog."}
-      </p>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-[var(--color-text-primary)]">
+          {isEdit ? "Edit Event" : "Create Event"}
+        </h1>
+
+        <p className="text-sm text-[var(--color-text-secondary)] sm:text-base">
+          {isEdit
+            ? `Update details for event ${eventId ?? ""}.`
+            : "Add a new upcoming event to the catalog."}
+        </p>
+      </div>
     </div>
   );
 }
@@ -108,6 +131,9 @@ function CreateEventPage({
 
   const [uncertainOutcome, setUncertainOutcome] =
     useState(false);
+
+  const [previewValues, setPreviewValues] =
+    useState<EventFormValues>(EMPTY_PREVIEW_VALUES);
 
   useEffect(() => {
     return () => {
@@ -202,22 +228,31 @@ function CreateEventPage({
   }
 
   return (
-    <section className="mx-auto max-w-4xl space-y-6">
+    <section className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         mode="create"
         isSubmitting={isSubmitting}
       />
 
-      <EventForm
-        mode="create"
-        isSubmitting={isSubmitting}
-        submitError={submitError}
-        submissionDisabled={uncertainOutcome}
-        onSubmit={(input) => {
-          void handleCreate(input);
-        }}
-        onCancel={handleCancel}
-      />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        <div className="min-w-0 lg:col-span-7">
+          <EventForm
+            mode="create"
+            isSubmitting={isSubmitting}
+            submitError={submitError}
+            submissionDisabled={uncertainOutcome}
+            onValuesChange={setPreviewValues}
+            onSubmit={(input) => {
+              void handleCreate(input);
+            }}
+            onCancel={handleCancel}
+          />
+        </div>
+
+        <div className="min-w-0 lg:col-span-5 lg:sticky lg:top-24">
+          <EventFormPreview values={previewValues} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -233,7 +268,7 @@ function EditEventPage({
     useState(false);
 
   return (
-    <section className="mx-auto max-w-4xl space-y-6">
+    <section className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         mode="edit"
         eventId={eventId}
@@ -262,12 +297,12 @@ export function AdminEventFormPage({
 
     if (!id) {
       return (
-        <section className="mx-auto max-w-4xl space-y-6">
+        <section className="mx-auto max-w-6xl space-y-6">
           <PageHeader mode="edit" />
 
           <div
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-800"
+            className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800"
           >
             Event not found. Missing event ID.
           </div>
