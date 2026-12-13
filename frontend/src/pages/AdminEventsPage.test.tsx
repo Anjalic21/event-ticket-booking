@@ -297,7 +297,7 @@ describe("Administrator dashboard statistics and controls", () => {
     );
   });
 
-  it("keeps deletion disabled until implemented", async () => {
+  it("enables deletion for an upcoming event", async () => {
     renderPage();
 
     const card = await screen.findByRole("article", {
@@ -308,7 +308,7 @@ describe("Administrator dashboard statistics and controls", () => {
       within(card).getByRole("button", {
         name: /delete/i,
       })
-    ).toBeDisabled();
+    ).toBeEnabled();
   });
 
   it("keeps seat addition disabled until implemented", async () => {
@@ -474,5 +474,243 @@ describe("Administrator dashboard session safety", () => {
         name: eventB.name,
       })
     ).toBeInTheDocument();
+  });
+});
+
+async function openDeleteDialog(
+  selectedEvent: Event = eventA
+) {
+  const user = userEvent.setup();
+
+  const card = await screen.findByRole("article", {
+    name: selectedEvent.name,
+  });
+
+  await user.click(
+    within(card).getByRole("button", {
+      name: /^delete$/i,
+    })
+  );
+
+  const dialog = await screen.findByRole("dialog", {
+    name: /delete event/i,
+  });
+
+  return { user, dialog };
+}
+
+describe("Administrator dashboard delete dialog integration", () => {
+  it("does not display the dialog initially", async () => {
+    renderPage();
+
+    await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the delete confirmation dialog", async () => {
+    renderPage();
+
+    const { dialog } = await openDeleteDialog();
+
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("displays the correct selected event details", async () => {
+    renderPage();
+
+    const { dialog } = await openDeleteDialog(eventB);
+
+    expect(
+      within(dialog).getByText(eventB.name)
+    ).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByText(eventB.eventCode)
+    ).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByText(eventB.venue)
+    ).toBeInTheDocument();
+
+    expect(
+      within(dialog).queryByText(eventA.name)
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows opening the dialog for a sold-out event", async () => {
+    renderPage();
+
+    const { dialog } =
+      await openDeleteDialog(soldOutEvent);
+
+    expect(
+      within(dialog).getByText(soldOutEvent.name)
+    ).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByText("0")
+    ).toBeInTheDocument();
+  });
+
+  it("closes the dialog when Keep Event is clicked", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openDeleteDialog();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /keep event/i,
+      })
+    );
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("article", {
+        name: eventA.name,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("closes the dialog using the close button", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openDeleteDialog();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /close deletion dialog/i,
+      })
+    );
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes the dialog when Escape is pressed", async () => {
+    renderPage();
+
+    const { user } = await openDeleteDialog();
+
+    await user.keyboard("{Escape}");
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+  });
+
+  it("preserves the event list when deletion is dismissed", async () => {
+    renderPage();
+
+    const { user, dialog } =
+      await openDeleteDialog();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /keep event/i,
+      })
+    );
+
+    expect(
+      screen.getAllByRole("article")
+    ).toHaveLength(3);
+
+    expect(mockList).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a different event after dismissing the first dialog", async () => {
+    renderPage();
+
+    const first = await openDeleteDialog(eventA);
+
+    await first.user.click(
+      within(first.dialog).getByRole("button", {
+        name: /keep event/i,
+      })
+    );
+
+    const second = await openDeleteDialog(eventB);
+
+    expect(
+      within(second.dialog).getByText(eventB.name)
+    ).toBeInTheDocument();
+
+    expect(
+      within(second.dialog).queryByText(eventA.name)
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps confirmation disabled until API integration", async () => {
+    renderPage();
+
+    const { dialog } = await openDeleteDialog();
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /confirm deletion/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      within(dialog).getByRole("button", {
+        name: /keep event/i,
+      })
+    ).toBeEnabled();
+  });
+
+  it("restores focus to the selected Delete button after dismissal", async () => {
+    renderPage();
+
+    const card = await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    const trigger = within(card).getByRole(
+      "button",
+      { name: /^delete$/i }
+    );
+
+    const { user, dialog } =
+      await openDeleteDialog();
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /keep event/i,
+      })
+    );
+
+    expect(trigger).toHaveFocus();
+  });
+
+  it("dismisses the selected dialog after a session change", async () => {
+    const view = renderPage();
+
+    await openDeleteDialog();
+
+    setAuth(TOKEN_B);
+
+    view.rerender(page());
+
+    await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(mockList).toHaveBeenLastCalledWith(
+      TOKEN_B
+    );
   });
 });
