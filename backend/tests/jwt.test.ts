@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import jwt from "jsonwebtoken";
 import { randomUUID, randomBytes } from "node:crypto";
-import { generateToken } from "../src/auth/jwt.js";
+import {
+  generateToken,
+  verifyToken as verifyJwtToken,
+} from "../src/auth/jwt.js";
 
 describe("JWT token generation", () => {
   const userId = randomUUID();
@@ -64,5 +67,99 @@ describe("JWT token generation", () => {
       algorithms: ["HS256"],
       clockTimestamp: payload.exp! + 1,
     })).toThrow(jwt.TokenExpiredError);
+  });
+});
+
+describe("Production JWT verifyToken and secret safeguards", () => {
+  const userId = randomUUID();
+
+  function withJwtSecret(
+    value: string | undefined,
+    assertion: () => void
+  ) {
+    const originalSecret = process.env.JWT_SECRET;
+
+    if (value === undefined) {
+      delete process.env.JWT_SECRET;
+    } else {
+      process.env.JWT_SECRET = value;
+    }
+
+    try {
+      assertion();
+    } finally {
+      if (originalSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = originalSecret;
+      }
+    }
+  }
+
+  it("should verify a valid token using production verifyToken and return the subject", () => {
+    const token = generateToken(userId);
+
+    expect(verifyJwtToken(token)).toBe(userId);
+  });
+
+  it("should reject a signed token missing the required subject claim", () => {
+    const tokenWithoutSubject = jwt.sign(
+      {},
+      process.env.JWT_SECRET!,
+      {
+        algorithm: "HS256",
+        expiresIn: "1h",
+        issuer: "event-ticket-booking",
+        audience: "event-ticket-booking-api",
+      }
+    );
+
+    expect(() => verifyJwtToken(tokenWithoutSubject)).toThrow(
+      "Invalid token payload"
+    );
+  });
+
+  it("should reject a signed token missing the required expiration claim", () => {
+    const tokenWithoutExpiration = jwt.sign(
+      {},
+      process.env.JWT_SECRET!,
+      {
+        subject: userId,
+        algorithm: "HS256",
+        issuer: "event-ticket-booking",
+        audience: "event-ticket-booking-api",
+      }
+    );
+
+    expect(() => verifyJwtToken(tokenWithoutExpiration)).toThrow(
+      "Invalid token payload"
+    );
+  });
+
+  it("should reject token operations when JWT_SECRET is missing", () => {
+    const validToken = generateToken(userId);
+
+    withJwtSecret(undefined, () => {
+      expect(() => generateToken(userId)).toThrow(
+        "JWT_SECRET is missing or too short"
+      );
+      expect(() => verifyJwtToken(validToken)).toThrow(
+        "JWT_SECRET is missing or too short"
+      );
+    });
+  });
+
+  it("should reject token operations when JWT_SECRET is shorter than 32 UTF-8 bytes", () => {
+    const validToken = generateToken(userId);
+    const shortSecret = "synthetic-short-secret";
+
+    withJwtSecret(shortSecret, () => {
+      expect(() => generateToken(userId)).toThrow(
+        "JWT_SECRET is missing or too short"
+      );
+      expect(() => verifyJwtToken(validToken)).toThrow(
+        "JWT_SECRET is missing or too short"
+      );
+    });
   });
 });

@@ -350,6 +350,49 @@ describe("POST /api/events/:id/book", () => {
     expect(bookingCount).toBe(0);
   });
 
+  it("should reject booking when calculated total price exceeds Decimal(12, 2) limit and roll back inventory", async () => {
+    const highPriceEvent = await prisma.event.create({
+      data: {
+        ...eventData,
+        eventCode: `${prefix}-price-limit`,
+        ticketPrice: "6000000000.00",
+        availableSeats: 5,
+      },
+    });
+
+    try {
+      const response = await book(highPriceEvent.id, 2);
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toBe(
+        "Booking total exceeds the supported price limit"
+      );
+
+      const unchangedHighPriceEvent =
+        await prisma.event.findUnique({
+          where: { id: highPriceEvent.id },
+        });
+      expect(unchangedHighPriceEvent?.availableSeats).toBe(5);
+
+      const attemptedBookings = await prisma.booking.count({
+        where: { userId, eventId: highPriceEvent.id },
+      });
+      expect(attemptedBookings).toBe(0);
+
+      const baselineEvent = await prisma.event.findUnique({
+        where: { id: eventId },
+      });
+      expect(baselineEvent?.availableSeats).toBe(10);
+    } finally {
+      await prisma.booking.deleteMany({
+        where: { eventId: highPriceEvent.id },
+      });
+      await prisma.event.deleteMany({
+        where: { id: highPriceEvent.id },
+      });
+    }
+  });
+
   it.each([
     ["missing quantity", {}],
     ["zero tickets", { tickets: 0 }],

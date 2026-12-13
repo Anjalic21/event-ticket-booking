@@ -54,6 +54,28 @@ describe("Admin authorization middleware", () => {
         });
       }
     );
+
+    let unauthenticatedRouteExecuted = false;
+
+    testApp.get(
+      "/admin-without-auth",
+      requireAdmin,
+      (_req, res) => {
+        unauthenticatedRouteExecuted = true;
+        res.status(200).json({
+          message: "Admin access granted",
+        });
+      }
+    );
+
+    testApp.get(
+      "/admin-without-auth-status",
+      (_req, res) => {
+        res.status(200).json({
+          executed: unauthenticatedRouteExecuted,
+        });
+      }
+    );
   });
 
   afterAll(async () => {
@@ -127,5 +149,21 @@ describe("Admin authorization middleware", () => {
         data: { role: "ADMIN" },
       });
     }
+  });
+
+  it("should fail closed with 401 when requireAdmin runs without authentication context", async () => {
+    const response = await request(testApp).get(
+      "/admin-without-auth"
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.body.message).toBe(
+      "Authentication required"
+    );
+
+    const statusResponse = await request(testApp).get(
+      "/admin-without-auth-status"
+    );
+    expect(statusResponse.body.executed).toBe(false);
   });
 });
