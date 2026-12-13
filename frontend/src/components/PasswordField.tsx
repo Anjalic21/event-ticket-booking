@@ -9,6 +9,7 @@ interface PasswordFieldProps {
   onChange: (value: string) => void;
   autoComplete?: string;
   placeholder?: string;
+  hint?: string;
   error?: string;
   disabled?: boolean;
   showLabel?: string;
@@ -23,19 +24,24 @@ export function PasswordField({
   onChange,
   autoComplete,
   placeholder,
+  hint,
   error,
   disabled = false,
   showLabel = "Show password",
   hideLabel = "Hide password",
 }: PasswordFieldProps) {
   const [isVisible, setIsVisible] = useState(false);
+  const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
+  const describedBy =
+    [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ") ||
+    undefined;
 
   return (
     <div>
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-slate-700"
+        className="block text-sm font-semibold text-[var(--color-text-primary)]"
       >
         {label}
       </label>
@@ -51,11 +57,11 @@ export function PasswordField({
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
-          className={`block w-full rounded-lg border bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+          aria-describedby={describedBy}
+          className={`block min-h-[44px] w-full rounded-xl border bg-[var(--color-surface-light)] py-2.5 pl-3.5 pr-12 text-sm text-[var(--color-text-primary)] placeholder:text-slate-400 transition-colors focus:bg-white focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${
             error
-              ? "border-red-300 focus:border-red-500 focus:ring-red-200"
-              : "border-slate-300 focus:border-indigo-600 focus:ring-indigo-200"
+              ? "border-red-300 focus:border-[var(--color-status-error)] focus:ring-red-200"
+              : "border-[var(--color-border-subtle)] focus:border-[var(--color-brand-secondary)] focus:ring-[var(--color-brand-secondary)]/25"
           }`}
         />
 
@@ -63,7 +69,7 @@ export function PasswordField({
           type="button"
           onClick={() => setIsVisible((previous) => !previous)}
           aria-pressed={isVisible}
-          className="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-3 text-slate-500 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
+          className="absolute inset-y-0 right-0 flex min-w-[44px] items-center justify-center rounded-r-xl text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[var(--color-brand-secondary)] motion-reduce:transition-none"
         >
           <span className="sr-only">
             {isVisible ? hideLabel : showLabel}
@@ -76,8 +82,20 @@ export function PasswordField({
         </button>
       </div>
 
+      {hint && (
+        <p
+          id={hintId}
+          className="mt-1.5 text-xs text-[var(--color-text-secondary)]"
+        >
+          {hint}
+        </p>
+      )}
+
       {error && (
-        <p id={errorId} className="mt-1.5 text-sm text-red-600">
+        <p
+          id={errorId}
+          className="mt-1.5 text-sm font-medium text-[var(--color-status-error)]"
+        >
           {error}
         </p>
       )}

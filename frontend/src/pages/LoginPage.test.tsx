@@ -426,4 +426,18 @@ describe("LoginPage", () => {
     );
     expect(logoutMock).toHaveBeenCalledTimes(1);
   });
+
+  it("renders Eventora welcome heading, supporting copy, and showcase panel", () => {
+    renderLoginPage();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: /^welcome back\.$/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /your next experience awaits\. sign in to discover and book unforgettable events\./i
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/great moments start here\./i)).toBeInTheDocument();
+  });
 });

@@ -388,4 +388,26 @@ describe("RegisterPage", () => {
       screen.getByRole("heading", { name: "Login page" })
     ).toBeInTheDocument();
   });
+
+  it("renders Eventora registration heading, supporting copy, and accessible password requirements", () => {
+    renderRegisterPage();
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: /^your next adventure starts here\.$/i,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /create your eventora account and discover experiences worth remembering\./i
+      )
+    ).toBeInTheDocument();
+
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    expect(passwordInput).toHaveAccessibleDescription(
+      /minimum 8 characters.*72/i
+    );
+    expect(screen.getByText(/great moments start here\./i)).toBeInTheDocument();
+  });
 });

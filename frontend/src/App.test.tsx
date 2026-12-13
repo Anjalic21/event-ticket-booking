@@ -74,7 +74,7 @@ describe("App routing and authentication integration", () => {
     renderAppAt("/register");
 
     expect(
-      screen.getByRole("heading", { name: /create your account/i })
+      screen.getByRole("heading", { name: /your next adventure starts here\./i })
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /sign in/i }));
