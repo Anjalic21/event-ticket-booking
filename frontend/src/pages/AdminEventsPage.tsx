@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../auth/useAuth";
-import { listUpcomingEvents } from "../events/events.api";
+import { listUpcomingEvents, deleteEvent } from "../events/events.api";
 import { ApiError } from "../api/client";
 import type { Event } from "../types/event";
 
@@ -183,6 +183,18 @@ function AdminEventCard({
 
 function AdminDashboard({ token }: { token: string }) {
   const requestId = useRef(0);
+  const deletionOperation = useRef(0);
+  const deletionLock = useRef(false);
+
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletionError, setDeletionError] =
+    useState<string | null>(null);
+  const [deletionSuccess, setDeletionSuccess] =
+    useState<string | null>(null);
+  const [deletionWarning, setDeletionWarning] =
+    useState<string | null>(null);
+  const [uncertainOutcome, setUncertainOutcome] =
+    useState(false);
 
   const [selectedEvent, setSelectedEvent] =
     useState<Event | null>(null);
@@ -229,22 +241,134 @@ function AdminDashboard({ token }: { token: string }) {
 
     return () => {
       requestId.current += 1;
+      deletionOperation.current += 1;
+      deletionLock.current = false;
     };
   }, [loadEvents]);
 
   function handleOpenDelete(event: Event) {
-    if (selectedEvent) {
+    if (
+      selectedEvent ||
+      deletionLock.current ||
+      fetchState.status !== "success"
+    ) {
       return;
     }
 
+    setDeletionError(null);
+    setDeletionSuccess(null);
+    setDeletionWarning(null);
+    setUncertainOutcome(false);
     setSelectedEvent(event);
   }
 
   function handleCloseDelete() {
+    if (deletionLock.current) {
+      return;
+    }
+
     setSelectedEvent(null);
+    setDeletionError(null);
+
+    if (uncertainOutcome) {
+      setDeletionWarning(
+        "The deletion outcome is uncertain. Review the refreshed event list before trying again."
+      );
+
+      setFetchState({ status: "loading" });
+      loadEvents();
+    }
+
+    setUncertainOutcome(false);
+  }
+
+  async function handleConfirmDelete() {
+    if (
+      !selectedEvent ||
+      deletionLock.current ||
+      uncertainOutcome ||
+      fetchState.status !== "success"
+    ) {
+      return;
+    }
+
+    const eventId = selectedEvent.id;
+    const currentOperation = ++deletionOperation.current;
+
+    deletionLock.current = true;
+
+    setIsDeleting(true);
+    setDeletionError(null);
+    setDeletionSuccess(null);
+    setDeletionWarning(null);
+
+    try {
+      const response = await deleteEvent(token, eventId);
+
+      if (currentOperation !== deletionOperation.current) {
+        return;
+      }
+
+      if (
+        typeof response?.message !== "string" ||
+        !response.message.trim()
+      ) {
+        throw new Error(
+          "Invalid deletion response from the server."
+        );
+      }
+
+      setSelectedEvent(null);
+      setDeletionSuccess(response.message);
+
+      setFetchState({ status: "loading" });
+
+      loadEvents();
+    } catch (error: unknown) {
+      if (currentOperation !== deletionOperation.current) {
+        return;
+      }
+
+      if (error instanceof ApiError && error.status === 404) {
+        setSelectedEvent(null);
+        setDeletionWarning(error.message);
+
+        setFetchState({ status: "loading" });
+
+        loadEvents();
+      } else if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      ) {
+        setDeletionError(error.message);
+      } else {
+        setUncertainOutcome(true);
+
+        const detail =
+          error instanceof Error
+            ? error.message
+            : "Unable to confirm event deletion.";
+
+        setDeletionError(
+          detail +
+          " The deletion outcome is uncertain. Close this dialog to refresh the event list before trying again."
+        );
+      }
+    } finally {
+      if (currentOperation === deletionOperation.current) {
+        deletionLock.current = false;
+        setIsDeleting(false);
+      }
+    }
   }
 
   function handleRetry() {
+    if (deletionLock.current) {
+      return;
+    }
+
     setFetchState({ status: "loading" });
     loadEvents();
   }
@@ -271,6 +395,24 @@ function AdminDashboard({ token }: { token: string }) {
         </Link>
       </div>
 
+      {deletionSuccess && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
+        >
+          {deletionSuccess}
+        </div>
+      )}
+
+      {deletionWarning && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800"
+        >
+          {deletionWarning}
+        </div>
+      )}
+
       {fetchState.status === "loading" && (
         <div
           role="status"
@@ -286,7 +428,9 @@ function AdminDashboard({ token }: { token: string }) {
           className="rounded-xl border border-red-200 bg-red-50 p-5"
         >
           <p className="font-medium text-red-800">
-            {fetchState.message}
+            {deletionSuccess
+              ? "Your deletion was successful, but we could not refresh the event list. Retry to update your events."
+              : fetchState.message}
           </p>
 
           <button
@@ -338,11 +482,11 @@ function AdminDashboard({ token }: { token: string }) {
         <DeleteEventDialog
           key={selectedEvent.id}
           event={selectedEvent}
-          isSubmitting={false}
-          confirmationDisabled={true}
-          error={null}
+          isSubmitting={isDeleting}
+          confirmationDisabled={uncertainOutcome}
+          error={deletionError}
           onClose={handleCloseDelete}
-          onConfirm={() => undefined}
+          onConfirm={() => void handleConfirmDelete()}
         />
       )}
     </section>
