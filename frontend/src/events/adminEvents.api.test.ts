@@ -11,13 +11,16 @@ import {
   ApiError,
 } from "../api/client";
 
-import * as eventsApi from "./events.api";
+import {
+  createEvent,
+  updateEvent,
+  deleteEvent,
+  addSeats,
+} from "./events.api";
 
 import type {
   Event,
   CreateEventInput,
-  EventMutationResponse,
-  DeleteEventResponse,
 } from "../types/event";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -53,33 +56,6 @@ const event: Event = {
   updatedAt: "2026-12-12T10:00:00.000Z",
 };
 
-type AdminEventsApi = {
-  createEvent: (
-    token: string,
-    input: CreateEventInput
-  ) => Promise<EventMutationResponse>;
-
-  updateEvent: (
-    token: string,
-    eventId: string,
-    input: CreateEventInput
-  ) => Promise<EventMutationResponse>;
-
-  deleteEvent: (
-    token: string,
-    eventId: string
-  ) => Promise<DeleteEventResponse>;
-
-  addSeats: (
-    token: string,
-    eventId: string,
-    input: { seatCount: number }
-  ) => Promise<EventMutationResponse>;
-};
-
-const api =
-  eventsApi as unknown as AdminEventsApi;
-
 beforeEach(() => {
   vi.resetAllMocks();
 });
@@ -91,7 +67,7 @@ describe("Administrator event creation API", () => {
       event,
     });
 
-    await api.createEvent(TOKEN, input);
+    await createEvent(TOKEN, input);
 
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
 
@@ -114,7 +90,7 @@ describe("Administrator event creation API", () => {
     mockApiRequest.mockResolvedValue(response);
 
     expect(
-      await api.createEvent(TOKEN, input)
+      await createEvent(TOKEN, input)
     ).toEqual(response);
   });
 
@@ -134,7 +110,7 @@ describe("Administrator event creation API", () => {
       },
     });
 
-    await api.createEvent(TOKEN, freeEvent);
+    await createEvent(TOKEN, freeEvent);
 
     expect(mockApiRequest).toHaveBeenCalledWith(
       "/events",
@@ -155,7 +131,7 @@ describe("Administrator event creation API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.createEvent(TOKEN, input)
+      createEvent(TOKEN, input)
     ).rejects.toBe(error);
   });
 
@@ -168,7 +144,7 @@ describe("Administrator event creation API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.createEvent(TOKEN, input)
+      createEvent(TOKEN, input)
     ).rejects.toBe(error);
   });
 
@@ -181,7 +157,7 @@ describe("Administrator event creation API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.createEvent(TOKEN, input)
+      createEvent(TOKEN, input)
     ).rejects.toBe(error);
   });
 });
@@ -205,7 +181,7 @@ describe("Administrator event update API", () => {
       event: updatedEvent,
     });
 
-    await api.updateEvent(
+    await updateEvent(
       TOKEN,
       EVENT_ID,
       updatedInput
@@ -232,7 +208,7 @@ describe("Administrator event update API", () => {
     mockApiRequest.mockResolvedValue(response);
 
     expect(
-      await api.updateEvent(
+      await updateEvent(
         TOKEN,
         EVENT_ID,
         updatedInput
@@ -246,7 +222,7 @@ describe("Administrator event update API", () => {
       event: updatedEvent,
     });
 
-    await api.updateEvent(
+    await updateEvent(
       TOKEN,
       "event/123?test#value",
       updatedInput
@@ -271,7 +247,7 @@ describe("Administrator event update API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.updateEvent(
+      updateEvent(
         TOKEN,
         EVENT_ID,
         updatedInput
@@ -288,7 +264,7 @@ describe("Administrator event update API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.updateEvent(
+      updateEvent(
         TOKEN,
         EVENT_ID,
         updatedInput
@@ -305,7 +281,7 @@ describe("Administrator event update API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.updateEvent(
+      updateEvent(
         TOKEN,
         EVENT_ID,
         updatedInput
@@ -320,7 +296,7 @@ describe("Administrator event deletion API", () => {
       message: "Event deleted successfully",
     });
 
-    await api.deleteEvent(TOKEN, EVENT_ID);
+    await deleteEvent(TOKEN, EVENT_ID);
 
     expect(mockApiRequest).toHaveBeenCalledTimes(1);
 
@@ -341,7 +317,7 @@ describe("Administrator event deletion API", () => {
     mockApiRequest.mockResolvedValue(response);
 
     expect(
-      await api.deleteEvent(TOKEN, EVENT_ID)
+      await deleteEvent(TOKEN, EVENT_ID)
     ).toEqual(response);
   });
 
@@ -350,7 +326,7 @@ describe("Administrator event deletion API", () => {
       message: "Event deleted successfully",
     });
 
-    await api.deleteEvent(
+    await deleteEvent(
       TOKEN,
       "event/123?test#value"
     );
@@ -373,7 +349,7 @@ describe("Administrator event deletion API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.deleteEvent(TOKEN, EVENT_ID)
+      deleteEvent(TOKEN, EVENT_ID)
     ).rejects.toBe(error);
   });
 
@@ -386,7 +362,7 @@ describe("Administrator event deletion API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.deleteEvent(TOKEN, EVENT_ID)
+      deleteEvent(TOKEN, EVENT_ID)
     ).rejects.toBe(error);
   });
 
@@ -399,7 +375,7 @@ describe("Administrator event deletion API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.deleteEvent(TOKEN, EVENT_ID)
+      deleteEvent(TOKEN, EVENT_ID)
     ).rejects.toBe(error);
   });
 });
@@ -414,7 +390,7 @@ describe("Administrator seat addition API", () => {
       },
     });
 
-    await api.addSeats(
+    await addSeats(
       TOKEN,
       EVENT_ID,
       { seatCount: 25 }
@@ -444,7 +420,7 @@ describe("Administrator seat addition API", () => {
     mockApiRequest.mockResolvedValue(response);
 
     expect(
-      await api.addSeats(
+      await addSeats(
         TOKEN,
         EVENT_ID,
         { seatCount: 25 }
@@ -458,7 +434,7 @@ describe("Administrator seat addition API", () => {
       event,
     });
 
-    await api.addSeats(
+    await addSeats(
       TOKEN,
       "event/123?test#value",
       { seatCount: 10 }
@@ -483,7 +459,7 @@ describe("Administrator seat addition API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.addSeats(
+      addSeats(
         TOKEN,
         EVENT_ID,
         { seatCount: 0 }
@@ -500,7 +476,7 @@ describe("Administrator seat addition API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.addSeats(
+      addSeats(
         TOKEN,
         EVENT_ID,
         { seatCount: 25 }
@@ -517,7 +493,7 @@ describe("Administrator seat addition API", () => {
     mockApiRequest.mockRejectedValue(error);
 
     await expect(
-      api.addSeats(
+      addSeats(
         TOKEN,
         EVENT_ID,
         { seatCount: 25 }
