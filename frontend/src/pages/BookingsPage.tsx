@@ -97,6 +97,8 @@ function BookingsDashboard({
   const requestIdRef = useRef(0);
   const cancellationOperationRef = useRef(0);
   const cancellationLockRef = useRef(false);
+  const restoreTriggerRef = useRef<HTMLElement | null>(null);
+  const wasDialogOpenRef = useRef(false);
 
   const [selectedBooking, setSelectedBooking] =
     useState<BookingWithEvent | null>(null);
@@ -182,6 +184,34 @@ function BookingsDashboard({
     };
   }, []);
 
+  useEffect(() => {
+    if (selectedBooking) {
+      wasDialogOpenRef.current = true;
+      return;
+    }
+
+    if (!wasDialogOpenRef.current) {
+      return;
+    }
+
+    wasDialogOpenRef.current = false;
+
+    const trigger = restoreTriggerRef.current;
+    restoreTriggerRef.current = null;
+
+    // Restore focus only after React re-enables (or unmounts) the trigger button.
+    if (
+      trigger &&
+      trigger.isConnected &&
+      !(
+        trigger instanceof HTMLButtonElement &&
+        trigger.disabled
+      )
+    ) {
+      trigger.focus();
+    }
+  }, [selectedBooking]);
+
   function handleRetry() {
     if (cancellationLockRef.current) {
       return;
@@ -206,6 +236,13 @@ function BookingsDashboard({
     ) {
       return;
     }
+
+    // Capture the active trigger before setting selectedBooking disables it (which blurs it in Chromium).
+    restoreTriggerRef.current =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : null;
 
     setCancellationError(null);
     setCancellationSuccess(null);

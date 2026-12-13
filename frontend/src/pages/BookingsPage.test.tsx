@@ -1101,4 +1101,99 @@ describe("My Bookings page — cancellation", () => {
       vi.useRealTimers();
     }
   });
+
+  it("restores focus to the original Cancel Booking trigger after dismissing with Keep Booking", async () => {
+    const user = userEvent.setup();
+
+    render(<BookingsPage />);
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+    const cancelTrigger = within(card).getByRole("button", {
+      name: /cancel booking/i,
+    });
+
+    cancelTrigger.focus();
+    expect(cancelTrigger).toHaveFocus();
+
+    await user.click(cancelTrigger);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /cancel booking/i,
+    });
+    expect(within(dialog).getByRole("button", { name: /keep booking/i })).toHaveFocus();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: /keep booking/i })
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(cancelTrigger).toBeEnabled();
+    expect(cancelTrigger).toHaveFocus();
+    expect(mockCancelBooking).not.toHaveBeenCalled();
+    expect(
+      within(card).getByText(/^confirmed$/i)
+    ).toBeInTheDocument();
+  });
+
+  it("restores focus to the original Cancel Booking trigger after dismissing with Escape", async () => {
+    const user = userEvent.setup();
+
+    render(<BookingsPage />);
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+    const cancelTrigger = within(card).getByRole("button", {
+      name: /cancel booking/i,
+    });
+
+    cancelTrigger.focus();
+    expect(cancelTrigger).toHaveFocus();
+
+    await user.click(cancelTrigger);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /cancel booking/i,
+    });
+    expect(within(dialog).getByRole("button", { name: /keep booking/i })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(cancelTrigger).toBeEnabled();
+    expect(cancelTrigger).toHaveFocus();
+    expect(mockCancelBooking).not.toHaveBeenCalled();
+    expect(
+      within(card).getByText(/^confirmed$/i)
+    ).toBeInTheDocument();
+  });
+
+  it("does not leave stale focus errors when confirmed cancellation removes the trigger button", async () => {
+    mockListMyBookings
+      .mockResolvedValueOnce({
+        bookings: [confirmedBooking],
+      })
+      .mockResolvedValueOnce({
+        bookings: [updatedBooking],
+      });
+
+    render(<BookingsPage />);
+
+    const { user, dialog } = await openCancellation();
+
+    await user.click(confirmButton(dialog));
+
+    expect(
+      await screen.findByText("Booking cancelled successfully")
+    ).toBeInTheDocument();
+
+    const card = await screen.findByRole("article", {
+      name: confirmedBooking.event.name,
+    });
+    expect(
+      within(card).queryByRole("button", { name: /cancel booking/i })
+    ).not.toBeInTheDocument();
+  });
 });
