@@ -1221,3 +1221,253 @@ describe("Administrator event deletion API integration", () => {
     expect(mockList).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Administrator event deletion safety regression", () => {
+  beforeEach(() => {
+    mockDelete.mockResolvedValue(deleteResponse);
+  });
+
+  it("reports refresh failure after successful deletion", async () => {
+    mockList
+      .mockResolvedValueOnce({
+        events: [eventA, eventB, soldOutEvent],
+      })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to refresh events")
+      );
+
+    renderPage();
+
+    const { user, dialog } = await openDeleteDialog();
+
+    await user.click(getDeleteConfirmation(dialog));
+
+    expect(
+      await screen.findByRole("alert")
+    ).toHaveTextContent(/deletion was successful/i);
+
+    expect(
+      screen.getByText(deleteResponse.message)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("dialog")
+    ).not.toBeInTheDocument();
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries inventory retrieval without repeating deletion", async () => {
+    mockList
+      .mockResolvedValueOnce({
+        events: [eventA, eventB, soldOutEvent],
+      })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to refresh events")
+      )
+      .mockResolvedValueOnce({
+        events: [eventB, soldOutEvent],
+      });
+
+    renderPage();
+
+    const { user, dialog } = await openDeleteDialog();
+
+    await user.click(getDeleteConfirmation(dialog));
+
+    await screen.findByRole("alert");
+
+    await user.click(
+      screen.getByRole("button", { name: /retry/i })
+    );
+
+    await screen.findByRole("article", {
+      name: eventB.name,
+    });
+
+    expect(
+      screen.queryByRole("article", {
+        name: eventA.name,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockList).toHaveBeenCalledTimes(3);
+    expect(mockList).toHaveBeenLastCalledWith(TOKEN_A);
+
+    expect(
+      screen.queryByRole("alert")
+    ).not.toBeInTheDocument();
+  });
+
+  it("prevents further deletion while inventory is refreshing", async () => {
+    const refresh = deferred<EventsResponse>();
+
+    mockList
+      .mockResolvedValueOnce({
+        events: [eventA, eventB, soldOutEvent],
+      })
+      .mockReturnValueOnce(refresh.promise);
+
+    renderPage();
+
+    const { user, dialog } = await openDeleteDialog();
+
+    await user.click(getDeleteConfirmation(dialog));
+
+    expect(
+      await screen.findByText(/loading events/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryAllByRole("button", {
+        name: /^delete$/i,
+      })
+    ).toHaveLength(0);
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      refresh.resolve({
+        events: [eventB, soldOutEvent],
+      });
+
+      await refresh.promise;
+    });
+
+    expect(
+      await screen.findByRole("article", {
+        name: eventB.name,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("displays the empty state after deleting the final event", async () => {
+    mockList
+      .mockResolvedValueOnce({
+        events: [eventA],
+      })
+      .mockResolvedValueOnce({
+        events: [],
+      });
+
+    renderPage();
+
+    const { user, dialog } = await openDeleteDialog();
+
+    await user.click(getDeleteConfirmation(dialog));
+
+    expect(
+      await screen.findByText(/no upcoming events/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryAllByRole("article")
+    ).toHaveLength(0);
+
+    const summary = screen.getByRole("region", {
+      name: /event summary/i,
+    });
+
+    expect(
+      within(summary).getAllByText("0")
+    ).toHaveLength(3);
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a successful refresh before another uncertain deletion attempt", async () => {
+    mockDelete.mockRejectedValueOnce(
+      new ApiError(500, "Unable to confirm deletion")
+    );
+
+    mockList
+      .mockResolvedValueOnce({
+        events: [eventA, eventB, soldOutEvent],
+      })
+      .mockRejectedValueOnce(
+        new ApiError(500, "Unable to refresh events")
+      )
+      .mockResolvedValueOnce({
+        events: [eventA, eventB, soldOutEvent],
+      });
+
+    renderPage();
+
+    const { user, dialog } = await openDeleteDialog();
+
+    await user.click(getDeleteConfirmation(dialog));
+
+    await within(dialog).findByRole("alert");
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /keep event/i,
+      })
+    );
+
+    const retry = await screen.findByRole("button", {
+      name: /retry/i,
+    });
+
+    expect(
+      screen.queryAllByRole("button", {
+        name: /^delete$/i,
+      })
+    ).toHaveLength(0);
+
+    await user.click(retry);
+
+    await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    const reopened = await openDeleteDialog();
+
+    expect(
+      getDeleteConfirmation(reopened.dialog)
+    ).toBeEnabled();
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockList).toHaveBeenCalledTimes(3);
+  });
+
+  it("uses the new administrator token for deletion after a session change", async () => {
+    const view = renderPage();
+
+    await screen.findByRole("article", {
+      name: eventA.name,
+    });
+
+    setAuth(TOKEN_B);
+
+    view.rerender(page());
+
+    await waitFor(() => {
+      expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
+    });
+
+    const { user, dialog } = await openDeleteDialog(eventB);
+
+    mockList.mockResolvedValue({
+      events: [eventA, soldOutEvent],
+    });
+
+    await user.click(getDeleteConfirmation(dialog));
+
+    await waitFor(() => {
+      expect(mockDelete).toHaveBeenCalledWith(
+        TOKEN_B,
+        eventB.id
+      );
+    });
+
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+
+    expect(
+      await screen.findByText(deleteResponse.message)
+    ).toBeInTheDocument();
+
+    expect(mockList).toHaveBeenLastCalledWith(TOKEN_B);
+  });
+});
