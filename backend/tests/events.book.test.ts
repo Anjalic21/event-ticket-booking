@@ -131,6 +131,20 @@ describe("POST /api/events/:id/book", () => {
       .send({ ticketCount });
   }
 
+  function sendBookPayload(
+    id: string,
+    payload: Record<string, unknown>,
+    token: string | null = userToken
+  ) {
+    const req = request(app).post(`/api/events/${id}/book`);
+
+    if (token !== null) {
+      req.set("Authorization", `Bearer ${token}`);
+    }
+
+    return req.send(payload);
+  }
+
   it("should successfully book tickets", async () => {
     const response = await book(eventId, 3);
 
@@ -290,4 +304,82 @@ describe("POST /api/events/:id/book", () => {
     expect(bookings).toHaveLength(1);
     expect(bookings[0].ticketCount).toBe(7);
   });
+
+  it("should accept the tickets alias payload, deduct inventory, and calculate exact total price", async () => {
+    const response = await sendBookPayload(eventId, {
+      tickets: 2,
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.booking).toMatchObject({
+      userId,
+      eventId,
+      ticketCount: 2,
+      status: "CONFIRMED",
+    });
+    expect(Number(response.body.booking.totalPrice)).toBe(999.98);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+    });
+    expect(event?.availableSeats).toBe(8);
+
+    const booking = await prisma.booking.findUnique({
+      where: { id: response.body.booking.id },
+    });
+    expect(booking?.ticketCount).toBe(2);
+    expect(Number(booking?.totalPrice)).toBe(999.98);
+  });
+
+  it("should reject payloads containing both ticketCount and tickets even when values match", async () => {
+    const response = await sendBookPayload(eventId, {
+      ticketCount: 2,
+      tickets: 2,
+    });
+
+    expect(response.status).toBe(400);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+    });
+    expect(event?.availableSeats).toBe(10);
+
+    const bookingCount = await prisma.booking.count({
+      where: { userId, eventId },
+    });
+    expect(bookingCount).toBe(0);
+  });
+
+  it.each([
+    ["missing quantity", {}],
+    ["zero tickets", { tickets: 0 }],
+    ["negative tickets", { tickets: -2 }],
+    ["fractional tickets", { tickets: 1.5 }],
+    ["string tickets", { tickets: "2" }],
+    ["null tickets", { tickets: null }],
+    ["out-of-range tickets", { tickets: 2147483648 }],
+    ["string ticketCount", { ticketCount: "2" }],
+    ["null ticketCount", { ticketCount: null }],
+    ["out-of-range ticketCount", { ticketCount: 2147483648 }],
+    ["unknown extra field with tickets", { tickets: 2, extra: true }],
+    ["unknown extra field with ticketCount", { ticketCount: 2, extra: true }],
+    ["unrecognized quantity field", { seats: 2 }],
+  ])(
+    "should reject %s without modifying inventory or creating bookings",
+    async (_label, payload) => {
+      const response = await sendBookPayload(eventId, payload);
+
+      expect(response.status).toBe(400);
+
+      const event = await prisma.event.findUnique({
+        where: { id: eventId },
+      });
+      expect(event?.availableSeats).toBe(10);
+
+      const bookingCount = await prisma.booking.count({
+        where: { userId, eventId },
+      });
+      expect(bookingCount).toBe(0);
+    }
+  );
 });

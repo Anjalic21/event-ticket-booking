@@ -97,6 +97,20 @@ describe("POST /api/events/:id/add-seats", () => {
       .send({ seatCount });
   }
 
+  function sendAddSeatsPayload(
+    id: string,
+    payload: Record<string, unknown>,
+    token: string | null = adminToken
+  ) {
+    const req = request(app).post(`/api/events/${id}/add-seats`);
+
+    if (token !== null) {
+      req.set("Authorization", `Bearer ${token}`);
+    }
+
+    return req.send(payload);
+  }
+
   it("should allow an admin to add seats", async () => {
     const response = await addSeats(eventId, 20);
 
@@ -218,4 +232,95 @@ describe("POST /api/events/:id/add-seats", () => {
 
     expect(event?.availableSeats).toBe(30);
   });
+
+  it("should allow an admin to add seats using the seats alias payload", async () => {
+    const response = await sendAddSeatsPayload(eventId, {
+      seats: 50,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.event.id).toBe(eventId);
+    expect(response.body.event.availableSeats).toBe(80);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+    });
+    expect(event?.availableSeats).toBe(80);
+  });
+
+  it("should enforce admin authorization for seats alias payloads", async () => {
+    const unauth = await sendAddSeatsPayload(
+      eventId,
+      { seats: 10 },
+      null
+    );
+    expect(unauth.status).toBe(401);
+
+    const regularUser = await sendAddSeatsPayload(
+      eventId,
+      { seats: 10 },
+      userToken
+    );
+    expect(regularUser.status).toBe(403);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+    });
+    expect(event?.availableSeats).toBe(30);
+  });
+
+  it("should reject integer overflow for seats alias payloads without changing inventory", async () => {
+    const response = await sendAddSeatsPayload(eventId, {
+      seats: 2147483647,
+    });
+
+    expect(response.status).toBe(409);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+    });
+    expect(event?.availableSeats).toBe(30);
+  });
+
+  it("should reject payloads containing both seatCount and seats even when values match", async () => {
+    const response = await sendAddSeatsPayload(eventId, {
+      seatCount: 10,
+      seats: 10,
+    });
+
+    expect(response.status).toBe(400);
+
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+    });
+    expect(event?.availableSeats).toBe(30);
+  });
+
+  it.each([
+    ["missing quantity", {}],
+    ["zero seats", { seats: 0 }],
+    ["negative seats", { seats: -5 }],
+    ["fractional seats", { seats: 1.5 }],
+    ["string seats", { seats: "10" }],
+    ["null seats", { seats: null }],
+    ["out-of-range seats", { seats: 2147483648 }],
+    ["string seatCount", { seatCount: "10" }],
+    ["null seatCount", { seatCount: null }],
+    ["out-of-range seatCount", { seatCount: 2147483648 }],
+    ["unknown extra field with seats", { seats: 10, extra: true }],
+    ["unknown extra field with seatCount", { seatCount: 10, extra: true }],
+    ["unrecognized quantity field", { tickets: 10 }],
+  ])(
+    "should reject %s without modifying inventory",
+    async (_label, payload) => {
+      const response = await sendAddSeatsPayload(eventId, payload);
+
+      expect(response.status).toBe(400);
+
+      const event = await prisma.event.findUnique({
+        where: { id: eventId },
+      });
+      expect(event?.availableSeats).toBe(30);
+    }
+  );
 });
