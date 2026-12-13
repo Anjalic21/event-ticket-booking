@@ -25,3 +25,28 @@ export interface EventSearchFilters {
   minPrice?: string;
   maxPrice?: string;
 }
+
+export interface CreateEventInput {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: string;
+  dateTime: string;
+  ticketPrice: number;
+  availableSeats: number;
+}
+
+export type UpdateEventInput = CreateEventInput;
+
+export interface AddSeatsInput {
+  seatCount: number;
+}
+
+export interface EventMutationResponse {
+  message: string;
+  event: Event;
+}
+
+export interface DeleteEventResponse {
+  message: string;
+}
